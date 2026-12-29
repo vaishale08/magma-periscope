@@ -2171,7 +2171,7 @@
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = state.target.beamHit ? "#9ef2ff" : "#ffe0a3";
+    ctx.fillStyle = firstTarget && firstTarget.beamHit ? "#9ef2ff" : "#ffe0a3";
     ctx.font = `600 12px "Segoe UI", sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
