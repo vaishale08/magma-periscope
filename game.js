@@ -150,6 +150,16 @@
       nearbyStalkIndex: -1,
       thrusterPhase: 0,
     },
+    // Phase 6: Rotating spotlights & obstructing basalt corridor walls
+    spotlights: [
+      { id: 1, nx: 0.42, ny: 0.14, baseAngle: Math.PI * 0.5, sweepRange: 0.55, speed: 0.85, phase: 0, fov: 0.24, range: 430 },
+      { id: 2, nx: 0.74, ny: 0.14, baseAngle: Math.PI * 0.52, sweepRange: 0.62, speed: 1.05, phase: 2.1, fov: 0.22, range: 420 },
+    ],
+    corridorWalls: [
+      { x1n: 0.44, y1n: 0.36, x2n: 0.44, y2n: 0.60 },
+      { x1n: 0.67, y1n: 0.48, x2n: 0.67, y2n: 0.74 },
+    ],
+    lightCanvas: document.createElement("canvas"),
   };
 
   function ensureAudioContext() {
@@ -1063,6 +1073,213 @@
     ctx.restore();
   }
 
+  function drawCorridorWalls(width, height) {
+    ctx.save();
+    for (const w of state.corridorWalls) {
+      const x1 = w.x1n * width;
+      const y1 = w.y1n * height;
+      const x2 = w.x2n * width;
+      const y2 = w.y2n * height;
+
+      ctx.strokeStyle = "#180d0b";
+      ctx.lineWidth = 18;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#5c2f1c";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 130, 50, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1 - 5, y1 + 4);
+      ctx.lineTo(x2 - 5, y2 - 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function castObstructedRay(ox, oy, angle, maxDist, width, height) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let bestT = maxDist;
+    let hitStalk = null;
+
+    // Check corridor wall obstructions
+    for (const w of state.corridorWalls) {
+      const hit = intersectRaySegment(ox, oy, dx, dy, w.x1n * width, w.y1n * height, w.x2n * width, w.y2n * height);
+      if (hit && hit.t < bestT) {
+        bestT = hit.t;
+        hitStalk = null;
+      }
+    }
+
+    // Check prism stalks for reflected spotlight beams
+    for (const stalk of state.prismStalks) {
+      const cx = stalk.nx * width;
+      const cy = stalk.ny * height;
+      const half = stalk.mirrorLen * 0.5;
+      const cos = Math.cos(stalk.angle);
+      const sin = Math.sin(stalk.angle);
+      const hit = intersectRaySegment(
+        ox,
+        oy,
+        dx,
+        dy,
+        cx - cos * half,
+        cy - sin * half,
+        cx + cos * half,
+        cy + sin * half
+      );
+      if (hit && hit.t < bestT) {
+        bestT = hit.t;
+        hitStalk = stalk;
+      }
+    }
+
+    return {
+      x: ox + dx * bestT,
+      y: oy + dy * bestT,
+      t: bestT,
+      hitStalk,
+    };
+  }
+
+  function getSpotlightPolygon(spot, width, height) {
+    const ox = spot.nx * width;
+    const oy = spot.ny * height;
+    const currentAngle = spot.baseAngle + Math.sin(state.elapsed * spot.speed + spot.phase) * spot.sweepRange;
+    const rays = 14;
+    const pts = [{ x: ox, y: oy }];
+
+    for (let i = 0; i <= rays; i++) {
+      const a = currentAngle - spot.fov + (i / rays) * spot.fov * 2;
+      const end = castObstructedRay(ox, oy, a, spot.range, width, height);
+      pts.push({ x: end.x, y: end.y });
+    }
+
+    const centerHit = castObstructedRay(ox, oy, currentAngle, spot.range, width, height);
+    return { ox, oy, currentAngle, pts, centerHit };
+  }
+
+  function drawSpotlights(width, height) {
+    ctx.save();
+    for (const spot of state.spotlights) {
+      const { ox, oy, currentAngle, pts, centerHit } = getSpotlightPolygon(spot, width, height);
+
+      // Illuminated corridor cone
+      const coneGrad = ctx.createRadialGradient(ox, oy, 8, ox, oy, spot.range);
+      coneGrad.addColorStop(0, "rgba(255, 232, 165, 0.42)");
+      coneGrad.addColorStop(0.55, "rgba(255, 175, 75, 0.16)");
+      coneGrad.addColorStop(1, "rgba(255, 120, 30, 0)");
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fill();
+
+      // Secondary reflected spotlight beam if center hits a prism stalk
+      if (centerHit.hitStalk) {
+        const s = centerHit.hitStalk;
+        let nx = -Math.sin(s.angle);
+        let ny = Math.cos(s.angle);
+        const dx = Math.cos(currentAngle);
+        const dy = Math.sin(currentAngle);
+        if (dx * nx + dy * ny > 0) {
+          nx = -nx;
+          ny = -ny;
+        }
+        const dot = dx * nx + dy * ny;
+        const rdx = dx - 2 * dot * nx;
+        const rdy = dy - 2 * dot * ny;
+        const rAngle = Math.atan2(rdy, rdx);
+        const rEnd = castObstructedRay(centerHit.x, centerHit.y, rAngle, 290, width, height);
+
+        ctx.strokeStyle = "rgba(140, 240, 255, 0.42)";
+        ctx.lineWidth = 10;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(centerHit.x, centerHit.y);
+        ctx.lineTo(rEnd.x, rEnd.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(235, 255, 255, 0.85)";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
+      // Ceiling spotlight housing fixture
+      ctx.fillStyle = "#2b1912";
+      ctx.strokeStyle = "#9c683e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffe99e";
+      ctx.beginPath();
+      ctx.arc(ox + Math.cos(currentAngle) * 6, oy + Math.sin(currentAngle) * 6, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawRestrictedVisibility(width, height) {
+    if (state.mode !== GAME_STATES.PLAYING) return;
+
+    const lc = state.lightCanvas;
+    if (lc.width !== Math.round(width) || lc.height !== Math.round(height)) {
+      lc.width = Math.round(width);
+      lc.height = Math.round(height);
+    }
+    const lctx = lc.getContext("2d");
+    if (!lctx) return;
+
+    lctx.clearRect(0, 0, width, height);
+    lctx.fillStyle = "rgba(10, 4, 3, 0.46)";
+    lctx.fillRect(0, 0, width, height);
+
+    lctx.globalCompositeOperation = "destination-out";
+
+    // Cut out player visibility halo
+    const p = state.player;
+    const pGrad = lctx.createRadialGradient(p.x, p.y, 18, p.x, p.y, 175);
+    pGrad.addColorStop(0, "rgba(0,0,0,1)");
+    pGrad.addColorStop(1, "rgba(0,0,0,0)");
+    lctx.fillStyle = pGrad;
+    lctx.beginPath();
+    lctx.arc(p.x, p.y, 175, 0, Math.PI * 2);
+    lctx.fill();
+
+    // Cut out rotating spotlight illuminated corridors
+    for (const spot of state.spotlights) {
+      const { pts } = getSpotlightPolygon(spot, width, height);
+      lctx.fillStyle = "rgba(0,0,0,0.92)";
+      lctx.beginPath();
+      pts.forEach((pt, idx) => (idx === 0 ? lctx.moveTo(pt.x, pt.y) : lctx.lineTo(pt.x, pt.y)));
+      lctx.closePath();
+      lctx.fill();
+    }
+
+    // Cut out subtle lava glow strip along the bottom
+    const lavaGrad = lctx.createLinearGradient(0, height * 0.72, 0, height);
+    lavaGrad.addColorStop(0, "rgba(0,0,0,0)");
+    lavaGrad.addColorStop(1, "rgba(0,0,0,0.85)");
+    lctx.fillStyle = lavaGrad;
+    lctx.fillRect(0, height * 0.72, width, height * 0.28);
+
+    lctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(lc, 0, 0, width, height);
+  }
+
   function render() {
     const { width, height } = state.viewport;
     ctx.clearRect(0, 0, width, height);
@@ -1071,10 +1288,13 @@
     drawDistantTunnel(width, height);
     drawSmokeAndSteam(width, height);
     drawBasaltWalls(width, height);
+    drawCorridorWalls(width, height);
     drawLavaRiver(width, height);
+    drawSpotlights(width, height);
     drawLightBeam(width, height);
     drawPrismStalks(width, height);
     drawPlayer();
+    drawRestrictedVisibility(width, height);
     drawEmbers(width, height);
     drawPeriscopeReticle(width, height);
     drawPlayingHint(width, height);

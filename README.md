@@ -33,6 +33,12 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Collision detection against tunnel ceiling, molten lava floor (with heat bounce/flash), and prism stalk heads.
 - Animated bobbing, velocity tilt, thruster flame trail, and `[F]` interaction prompt near prism stalks.
 
+### Phase 6: Spotlight System
+- Two sweeping ceiling-mounted volcanic spotlights creating illuminated corridors.
+- Basalt corridor baffle walls that realistically obstruct spotlight rays and cast shadows.
+- Secondary reflected spotlight beams when a spotlight sweeps across a rotatable prism stalk.
+- Offscreen `destination-out` lighting mask for restricted visibility during gameplay.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.
