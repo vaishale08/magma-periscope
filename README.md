@@ -49,6 +49,12 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Pulsing `▲ HEAT` warning indicators, dashed danger zone preview, and glowing vent mouths before eruption.
 - Billowing steam jets and dangerous heat zones that push the player upward and build heat exposure until failure if overexposed.
 
+### Phase 9: Puzzle Logic
+- Target crystal receiver placed at level-specific heights on the far wall.
+- Real-time beam path validation checking reflected segments against the target receiver.
+- Visual charge ring, pulsing halo, and rising harmonic audio feedback when aligned.
+- Completion condition triggers the `LEVEL COMPLETE` overlay with **Next Level**, **Replay Level**, and **Main Menu** actions.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.

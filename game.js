@@ -45,6 +45,7 @@
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     GAME_OVER: "GAME_OVER",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
   };
 
   const canvas = document.getElementById("game-canvas");
@@ -68,6 +69,8 @@
   const pauseMenuEl = document.getElementById("pause-menu");
   const gameoverMenuEl = document.getElementById("gameover-menu");
   const gameoverReasonEl = document.getElementById("gameover-reason");
+  const completeMenuEl = document.getElementById("complete-menu");
+  const completeSubtitleEl = document.getElementById("complete-subtitle");
 
   const btnPlay = document.getElementById("btn-play");
   const btnLevels = document.getElementById("btn-levels");
@@ -83,6 +86,9 @@
   const btnPauseMenu = document.getElementById("btn-pause-menu");
   const btnRetry = document.getElementById("btn-retry");
   const btnGameoverMenu = document.getElementById("btn-gameover-menu");
+  const btnNextLevel = document.getElementById("btn-next-level");
+  const btnCompleteReplay = document.getElementById("btn-complete-replay");
+  const btnCompleteMenu = document.getElementById("btn-complete-menu");
   const levelCards = Array.from(document.querySelectorAll(".level-card"));
 
   const state = {
@@ -177,6 +183,8 @@
       { id: 3, nx: 0.84, width: 34, heightFactor: 0.58, cycle: 5.4, warnAt: 2.8, eruptAt: 3.9, phase: 4.0, state: "IDLE", steamOffset: 0 },
     ],
     playerHeat: 0,
+    // Phase 9: Puzzle target crystal & beam activation state
+    target: { nx: 0.92, ny: 0.56, radius: 22, charge: 0, beamHit: false, chimeTimer: 0 },
   };
 
   function ensureAudioContext() {
@@ -254,7 +262,33 @@
     instructionsMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.INSTRUCTIONS);
     pauseMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.PAUSED);
     gameoverMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.GAME_OVER);
+    completeMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.LEVEL_COMPLETE);
     updateHud();
+  }
+
+  function configureTargetForLevel() {
+    const yPositions = [0.56, 0.30, 0.68];
+    state.target.ny = yPositions[(state.selectedLevel.id - 1) % yPositions.length];
+    state.target.charge = 0;
+    state.target.beamHit = false;
+    state.target.chimeTimer = 0;
+  }
+
+  function triggerLevelComplete() {
+    if (state.mode === GAME_STATES.LEVEL_COMPLETE) return;
+    const nextExists = state.selectedLevel.id < LEVELS.length;
+    if (btnNextLevel) {
+      btnNextLevel.style.display = nextExists ? "" : "none";
+    }
+    if (completeSubtitleEl) {
+      completeSubtitleEl.textContent = nextExists
+        ? `Level ${state.selectedLevel.id} (${state.selectedLevel.name}) solved! Ready for the next chamber.`
+        : "All volcanic chambers aligned! Congratulations!";
+    }
+    playTone(523, 0.14, "triangle", 0.08);
+    setTimeout(() => playTone(659, 0.14, "triangle", 0.08), 110);
+    setTimeout(() => playTone(784, 0.24, "triangle", 0.09), 220);
+    setScreen(GAME_STATES.LEVEL_COMPLETE);
   }
 
   function resetSentries() {
@@ -291,6 +325,7 @@
     state.player.heatFlash = 0;
     state.playerHeat = 0;
     resetSentries();
+    configureTargetForLevel();
     playTone(220, 0.18, "triangle", 0.08);
     setScreen(GAME_STATES.PLAYING);
   }
@@ -354,6 +389,16 @@
     });
     btnRetry?.addEventListener("click", restartGame);
     btnGameoverMenu?.addEventListener("click", () => {
+      playTone(240, 0.08, "triangle", 0.06);
+      setScreen(GAME_STATES.TITLE);
+    });
+    btnNextLevel?.addEventListener("click", () => {
+      const nextId = Math.min(LEVELS.length, state.selectedLevel.id + 1);
+      selectLevel(nextId);
+      restartGame();
+    });
+    btnCompleteReplay?.addEventListener("click", restartGame);
+    btnCompleteMenu?.addEventListener("click", () => {
       playTone(240, 0.08, "triangle", 0.06);
       setScreen(GAME_STATES.TITLE);
     });
@@ -632,6 +677,49 @@
     }
   }
 
+  function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function updatePuzzleTarget(dt) {
+    const { width, height } = state.viewport;
+    const t = state.target;
+    const tx = t.nx * width;
+    const ty = t.ny * height;
+    const { points } = traceLightBeam(width, height);
+
+    let hit = false;
+    for (let i = 0; i < points.length - 1; i++) {
+      const d = pointToSegmentDist(tx, ty, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y);
+      if (d <= t.radius + 6) {
+        hit = true;
+        break;
+      }
+    }
+
+    t.beamHit = hit;
+    if (hit) {
+      t.charge = Math.min(1, t.charge + dt * 0.65);
+      t.chimeTimer += dt;
+      if (t.chimeTimer >= 0.25) {
+        t.chimeTimer = 0;
+        playTone(440 + t.charge * 380, 0.09, "sine", 0.045);
+      }
+      if (t.charge >= 1) {
+        triggerLevelComplete();
+      }
+    } else {
+      t.charge = Math.max(0, t.charge - dt * 0.35);
+      t.chimeTimer = 0;
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
 
@@ -644,6 +732,7 @@
       updatePlayer(dt);
       updateSentries(dt);
       updateVents(dt);
+      updatePuzzleTarget(dt);
 
       // Keyboard rotation for the selected prism stalk (Q/E)
       const stalk = state.prismStalks[state.selectedStalkIndex];
@@ -1564,6 +1653,62 @@
     ctx.restore();
   }
 
+  function drawPuzzleTarget(width, height) {
+    const t = state.target;
+    const x = t.nx * width;
+    const y = t.ny * height;
+    const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * (t.beamHit ? 10 : 3.2));
+
+    ctx.save();
+    // Activation halo
+    const haloRadius = t.radius + 18 + pulse * 8;
+    const halo = ctx.createRadialGradient(x, y, 4, x, y, haloRadius);
+    if (t.beamHit) {
+      halo.addColorStop(0, "rgba(130, 250, 255, 0.85)");
+      halo.addColorStop(0.5, "rgba(255, 220, 90, 0.4)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    } else {
+      halo.addColorStop(0, "rgba(255, 190, 75, 0.35)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    }
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y, haloRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brass receiver frame
+    ctx.strokeStyle = t.beamHit ? "#9ef2ff" : "#a66c3c";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y, t.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner diamond crystal
+    ctx.fillStyle = t.beamHit ? "#d6fcff" : "#ff9b3d";
+    ctx.beginPath();
+    ctx.moveTo(x, y - 13);
+    ctx.lineTo(x + 11, y);
+    ctx.lineTo(x, y + 13);
+    ctx.lineTo(x - 11, y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Progress charge arc
+    if (t.charge > 0.01) {
+      ctx.strokeStyle = "#73ecff";
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(x, y, t.radius + 6, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * t.charge);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = t.beamHit ? "#d6fcff" : "rgba(245, 230, 216, 0.78)";
+    ctx.font = `600 10px "Segoe UI", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(t.beamHit ? "CHARGING" : "TARGET", x, y + t.radius + 17);
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = state.viewport;
     ctx.clearRect(0, 0, width, height);
@@ -1577,6 +1722,7 @@
     drawVents(width, height);
     drawSpotlights(width, height);
     drawLightBeam(width, height);
+    drawPuzzleTarget(width, height);
     drawPrismStalks(width, height);
     drawSentries();
     drawPlayer();
