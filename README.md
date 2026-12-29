@@ -73,6 +73,11 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Dynamic detection cones that widen during `ALERT` state.
 - Moving molten slag orb hazards bouncing across Levels 2 & 3 with knockback and heat damage.
 
+### Phase 15: Physics & Collision System
+- Accurate circle-vs-segment collision between the player and interior basalt corridor walls.
+- Beam-vs-obstacle ray obstruction against corridor walls inside `traceLightBeam`.
+- Verified player–enemy, player–hazard (vents & slag orbs), and prism stalk push-out collisions.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.

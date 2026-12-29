@@ -650,6 +650,31 @@
       p.heatFlash = Math.max(0, p.heatFlash - dt);
     }
 
+    // Player vs interior corridor wall segment collision (accurate circle-segment push-out)
+    for (const w of state.corridorWalls) {
+      const x1 = w.x1n * width;
+      const y1 = w.y1n * height;
+      const x2 = w.x2n * width;
+      const y2 = w.y2n * height;
+      const sx = x2 - x1;
+      const sy = y2 - y1;
+      const lenSq = sx * sx + sy * sy;
+      if (lenSq < 1e-6) continue;
+      let t = ((p.x - x1) * sx + (p.y - y1) * sy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      const cx = x1 + t * sx;
+      const cy = y1 + t * sy;
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const dist = Math.hypot(dx, dy);
+      const minSep = p.radius + 9; // half visual wall thickness
+      if (dist > 0.0001 && dist < minSep) {
+        const push = minSep - dist;
+        p.x += (dx / dist) * push;
+        p.y += (dy / dist) * push;
+      }
+    }
+
     // Interaction & collision check with prism stalks
     p.nearbyStalkIndex = -1;
     let closestDist = 66;
@@ -1211,6 +1236,17 @@
     for (let bounce = 0; bounce < maxBounces; bounce++) {
       let bestHit = null;
       let hitStalk = null;
+      let hitWall = false;
+
+      // Check interior basalt corridor walls first (beam obstruction)
+      for (const w of state.corridorWalls) {
+        const hit = intersectRaySegment(ox, oy, dx, dy, w.x1n * width, w.y1n * height, w.x2n * width, w.y2n * height);
+        if (hit && (!bestHit || hit.t < bestHit.t)) {
+          bestHit = hit;
+          hitStalk = null;
+          hitWall = true;
+        }
+      }
 
       for (const stalk of state.prismStalks) {
         if (stalk.id === lastStalkId) continue;
@@ -1228,11 +1264,18 @@
         if (hit && (!bestHit || hit.t < bestHit.t)) {
           bestHit = hit;
           hitStalk = stalk;
+          hitWall = false;
         }
       }
 
-      if (!bestHit || !hitStalk) {
+      if (!bestHit) {
         points.push({ x: ox + dx * (width + height), y: oy + dy * (width + height) });
+        break;
+      }
+
+      if (hitWall || !hitStalk) {
+        points.push({ x: bestHit.x, y: bestHit.y });
+        hits.push({ x: bestHit.x, y: bestHit.y });
         break;
       }
 
