@@ -170,6 +170,13 @@
       { id: 1, x: 380, y: 210, minXn: 0.32, maxXn: 0.60, ny: 0.30, dir: 1, speed: 68, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 145, viewFov: 0.42 },
       { id: 2, x: 690, y: 360, minXn: 0.56, maxXn: 0.86, ny: 0.66, dir: -1, speed: 78, alertLevel: 0, state: "PATROL", bobPhase: 1.7, viewRange: 140, viewFov: 0.42 },
     ],
+    // Phase 8: Volcanic vent hazards
+    vents: [
+      { id: 1, nx: 0.24, width: 34, heightFactor: 0.56, cycle: 5.8, warnAt: 3.1, eruptAt: 4.3, phase: 0.0, state: "IDLE", steamOffset: 0 },
+      { id: 2, nx: 0.50, width: 36, heightFactor: 0.64, cycle: 6.2, warnAt: 3.4, eruptAt: 4.6, phase: 2.2, state: "IDLE", steamOffset: 0 },
+      { id: 3, nx: 0.84, width: 34, heightFactor: 0.58, cycle: 5.4, warnAt: 2.8, eruptAt: 3.9, phase: 4.0, state: "IDLE", steamOffset: 0 },
+    ],
+    playerHeat: 0,
   };
 
   function ensureAudioContext() {
@@ -282,6 +289,7 @@
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.heatFlash = 0;
+    state.playerHeat = 0;
     resetSentries();
     playTone(220, 0.18, "triangle", 0.08);
     setScreen(GAME_STATES.PLAYING);
@@ -579,6 +587,51 @@
     }
   }
 
+  function updateVents(dt) {
+    const { width, height } = state.viewport;
+    const p = state.player;
+    const speedMult = state.selectedLevel.speedMultiplier;
+    const lavaBaseY = height * 0.89;
+    let inHazard = false;
+
+    for (const v of state.vents) {
+      v.phase = (v.phase + dt * speedMult) % v.cycle;
+      v.steamOffset += dt * 220;
+
+      if (v.phase < v.warnAt) {
+        v.state = "IDLE";
+      } else if (v.phase < v.eruptAt) {
+        v.state = "WARNING";
+      } else {
+        v.state = "ERUPTING";
+        const vx = v.nx * width;
+        const halfW = v.width * 0.55;
+        const topY = lavaBaseY - height * v.heightFactor;
+
+        // Check if player enters the active dangerous heat zone
+        if (
+          p.x + p.radius * 0.6 > vx - halfW &&
+          p.x - p.radius * 0.6 < vx + halfW &&
+          p.y + p.radius * 0.6 > topY &&
+          p.y - p.radius * 0.6 < lavaBaseY
+        ) {
+          inHazard = true;
+          p.heatFlash = 0.25;
+          p.vy -= 260 * dt; // Strong upward steam thrust
+        }
+      }
+    }
+
+    if (inHazard) {
+      state.playerHeat = Math.min(1, state.playerHeat + dt * 0.85);
+      if (state.playerHeat >= 1) {
+        triggerGameOver("Overheated inside an erupting volcanic vent!");
+      }
+    } else {
+      state.playerHeat = Math.max(0, state.playerHeat - dt * 0.4);
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
 
@@ -590,6 +643,7 @@
 
       updatePlayer(dt);
       updateSentries(dt);
+      updateVents(dt);
 
       // Keyboard rotation for the selected prism stalk (Q/E)
       const stalk = state.prismStalks[state.selectedStalkIndex];
@@ -1432,6 +1486,84 @@
     ctx.restore();
   }
 
+  function drawVents(width, height) {
+    const lavaBaseY = height * 0.89;
+    ctx.save();
+
+    for (const v of state.vents) {
+      const x = v.nx * width;
+      const hw = v.width * 0.5;
+      const colH = height * v.heightFactor;
+
+      // Basalt vent nozzle anchored to lava floor
+      ctx.fillStyle = "#2b1611";
+      ctx.strokeStyle = v.state === "IDLE" ? "#6b3820" : "#ff6a1a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - hw - 10, lavaBaseY + 6);
+      ctx.lineTo(x - hw * 0.72, lavaBaseY - 16);
+      ctx.lineTo(x + hw * 0.72, lavaBaseY - 16);
+      ctx.lineTo(x + hw + 10, lavaBaseY + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (v.state === "WARNING") {
+        const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 16);
+        // Glowing fissure mouth
+        ctx.fillStyle = `rgba(255, 110, 25, ${0.45 + pulse * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(x, lavaBaseY - 16, hw * 0.75, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Vertical danger outline preview
+        ctx.strokeStyle = `rgba(255, 120, 40, ${0.22 + pulse * 0.25})`;
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(x - hw * 0.85, lavaBaseY - colH, hw * 1.7, colH - 16);
+        ctx.setLineDash([]);
+
+        // Warning beacon icon
+        ctx.fillStyle = `rgba(255, 200, 70, ${0.7 + pulse * 0.3})`;
+        ctx.font = `700 13px "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText("▲ HEAT", x, lavaBaseY - 28);
+      } else if (v.state === "ERUPTING") {
+        // Pressurized heat & steam column
+        const grad = ctx.createLinearGradient(x, lavaBaseY - 16, x, lavaBaseY - colH);
+        grad.addColorStop(0, "rgba(255, 190, 90, 0.78)");
+        grad.addColorStop(0.35, "rgba(255, 105, 35, 0.52)");
+        grad.addColorStop(0.75, "rgba(235, 225, 215, 0.34)");
+        grad.addColorStop(1, "rgba(235, 225, 215, 0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(x - hw * 0.9, lavaBaseY - colH, hw * 1.8, colH - 16);
+
+        // Animated billowing steam puffs rising inside the jet
+        for (let i = 0; i < 6; i++) {
+          const frac = ((v.steamOffset + i * 52) % colH) / colH;
+          const py = lavaBaseY - 16 - frac * (colH - 16);
+          const pr = 10 + frac * 18;
+          const sway = Math.sin(state.elapsed * 12 + i * 1.7) * 5;
+          ctx.fillStyle = `rgba(255, 238, 220, ${(1 - frac) * 0.36})`;
+          ctx.beginPath();
+          ctx.arc(x + sway, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Small heat-exposure bar above player when heating up
+    if (state.playerHeat > 0.02 && state.mode === GAME_STATES.PLAYING) {
+      const p = state.player;
+      const bw = 38;
+      ctx.fillStyle = "rgba(0,0,0,0.65)";
+      ctx.fillRect(p.x - bw / 2, p.y + 24, bw, 5);
+      ctx.fillStyle = state.playerHeat > 0.65 ? "#ff3b2f" : "#ff9b2f";
+      ctx.fillRect(p.x - bw / 2, p.y + 24, bw * state.playerHeat, 5);
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = state.viewport;
     ctx.clearRect(0, 0, width, height);
@@ -1442,6 +1574,7 @@
     drawBasaltWalls(width, height);
     drawCorridorWalls(width, height);
     drawLavaRiver(width, height);
+    drawVents(width, height);
     drawSpotlights(width, height);
     drawLightBeam(width, height);
     drawPrismStalks(width, height);

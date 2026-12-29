@@ -44,6 +44,11 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Directional detection cones that shift from amber (`PATROL`) to crimson (`ALERT`) when spotting the player.
 - Suspicion meter, direct-intercept detection, and a `MISSION FAILED` overlay with **Retry Level** and **Main Menu** actions.
 
+### Phase 8: Volcanic Vent Hazards
+- Three staggered volcanic vents cycling through `IDLE` → `WARNING` → `ERUPTING`.
+- Pulsing `▲ HEAT` warning indicators, dashed danger zone preview, and glowing vent mouths before eruption.
+- Billowing steam jets and dangerous heat zones that push the player upward and build heat exposure until failure if overexposed.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.
