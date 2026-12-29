@@ -136,6 +136,20 @@
       { id: 2, nx: 0.56, ny: 0.62, baseY: 0.88, mirrorLen: 54, angle: -Math.PI * 0.22 },
       { id: 3, nx: 0.78, ny: 0.34, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.18 },
     ],
+    // Phase 5: Controllable volcanic explorer/diver player
+    player: {
+      x: 150,
+      y: 260,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      aimAngle: 0,
+      facing: 1,
+      moveSpeed: 225,
+      heatFlash: 0,
+      nearbyStalkIndex: -1,
+      thrusterPhase: 0,
+    },
   };
 
   function ensureAudioContext() {
@@ -224,6 +238,11 @@
     state.depth = 0;
     state.elapsed = 0;
     state.scrollX = 0;
+    state.player.x = state.viewport.width * 0.15;
+    state.player.y = state.viewport.height * 0.5;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.heatFlash = 0;
     playTone(220, 0.18, "triangle", 0.08);
     setScreen(GAME_STATES.PLAYING);
   }
@@ -292,6 +311,15 @@
 
     window.addEventListener("keydown", (event) => {
       state.input.keys.add(event.code);
+
+      // Interact with nearby prism stalk using F
+      if (event.code === "KeyF" && state.mode === GAME_STATES.PLAYING) {
+        if (state.player.nearbyStalkIndex >= 0) {
+          state.selectedStalkIndex = state.player.nearbyStalkIndex;
+          state.prismStalks[state.selectedStalkIndex].angle += Math.PI / 12;
+          playTone(620, 0.07, "sine", 0.06);
+        }
+      }
 
       if (event.code === "Enter" && state.mode === GAME_STATES.TITLE) {
         event.preventDefault();
@@ -373,6 +401,86 @@
     });
   }
 
+  function updatePlayer(dt) {
+    const p = state.player;
+    const { width, height } = state.viewport;
+
+    let moveX = 0;
+    let moveY = 0;
+    if (state.input.keys.has("KeyA") || state.input.keys.has("ArrowLeft")) moveX -= 1;
+    if (state.input.keys.has("KeyD") || state.input.keys.has("ArrowRight")) moveX += 1;
+    if (state.input.keys.has("KeyW") || state.input.keys.has("ArrowUp")) moveY -= 1;
+    if (state.input.keys.has("KeyS") || state.input.keys.has("ArrowDown")) moveY += 1;
+
+    if (moveX !== 0 && moveY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      moveX *= inv;
+      moveY *= inv;
+    }
+
+    const accel = 12;
+    const targetVx = moveX * p.moveSpeed;
+    const targetVy = moveY * p.moveSpeed;
+    p.vx += (targetVx - p.vx) * Math.min(1, accel * dt);
+    p.vy += (targetVy - p.vy) * Math.min(1, accel * dt);
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Animation phase & aim angle toward mouse pointer
+    const speedMag = Math.hypot(p.vx, p.vy);
+    p.thrusterPhase += dt * (speedMag > 20 ? 16 : 5);
+    p.aimAngle = Math.atan2(state.input.pointer.y - p.y, state.input.pointer.x - p.x);
+    if (Math.abs(state.input.pointer.x - p.x) > 4) {
+      p.facing = state.input.pointer.x >= p.x ? 1 : -1;
+    }
+
+    // Tunnel boundary collision detection (ceiling basalt & molten lava floor)
+    const ceilingY = height * 0.17 + p.radius;
+    const lavaFloorY = height * 0.87 - p.radius;
+    if (p.x < p.radius + 8) {
+      p.x = p.radius + 8;
+      p.vx = Math.max(0, p.vx);
+    } else if (p.x > width - p.radius - 8) {
+      p.x = width - p.radius - 8;
+      p.vx = Math.min(0, p.vx);
+    }
+    if (p.y < ceilingY) {
+      p.y = ceilingY;
+      p.vy = Math.max(0, p.vy);
+    } else if (p.y > lavaFloorY) {
+      p.y = lavaFloorY;
+      p.vy = -120; // Bounce gently upward off the heat
+      p.heatFlash = 0.45;
+      playTone(150, 0.1, "sawtooth", 0.05);
+    }
+
+    if (p.heatFlash > 0) {
+      p.heatFlash = Math.max(0, p.heatFlash - dt);
+    }
+
+    // Interaction & collision check with prism stalks
+    p.nearbyStalkIndex = -1;
+    let closestDist = 66;
+    state.prismStalks.forEach((stalk, idx) => {
+      const sx = stalk.nx * width;
+      const sy = stalk.ny * height;
+      const dist = Math.hypot(p.x - sx, p.y - sy);
+      if (dist < closestDist) {
+        closestDist = dist;
+        p.nearbyStalkIndex = idx;
+      }
+
+      // Soft circular collision push-out from prism head
+      const minSep = p.radius + 14;
+      if (dist > 0.001 && dist < minSep) {
+        const push = minSep - dist;
+        p.x += ((p.x - sx) / dist) * push;
+        p.y += ((p.y - sy) / dist) * push;
+      }
+    });
+  }
+
   function update(dt) {
     state.elapsed += dt;
 
@@ -382,14 +490,16 @@
       state.scrollX += 68 * speedFactor * dt;
       state.depth += dt * GAME_CONFIG.baseDepthRate * speedFactor;
 
-      // Keyboard rotation for the selected prism stalk
+      updatePlayer(dt);
+
+      // Keyboard rotation for the selected prism stalk (Q/E)
       const stalk = state.prismStalks[state.selectedStalkIndex];
       if (stalk) {
         const rotateSpeed = 1.65;
-        if (state.input.keys.has("KeyQ") || state.input.keys.has("ArrowLeft")) {
+        if (state.input.keys.has("KeyQ")) {
           stalk.angle -= rotateSpeed * dt;
         }
-        if (state.input.keys.has("KeyE") || state.input.keys.has("ArrowRight")) {
+        if (state.input.keys.has("KeyE")) {
           stalk.angle += rotateSpeed * dt;
         }
       }
@@ -864,14 +974,89 @@
     ctx.restore();
   }
 
+  function drawPlayer() {
+    if (state.mode !== GAME_STATES.PLAYING && state.mode !== GAME_STATES.PAUSED) return;
+    const p = state.player;
+    const speedMag = Math.hypot(p.vx, p.vy);
+    const bob = Math.sin(p.thrusterPhase) * (speedMag > 20 ? 1.5 : 3);
+    const tilt = Math.max(-0.22, Math.min(0.22, p.vx / 480));
+
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+
+    // Headlamp / aiming light cone following mouse aimAngle
+    ctx.save();
+    ctx.rotate(p.aimAngle);
+    const coneGrad = ctx.createLinearGradient(10, 0, 125, 0);
+    coneGrad.addColorStop(0, "rgba(255, 240, 180, 0.32)");
+    coneGrad.addColorStop(1, "rgba(255, 200, 90, 0)");
+    ctx.fillStyle = coneGrad;
+    ctx.beginPath();
+    ctx.moveTo(10, -4);
+    ctx.lineTo(125, -34);
+    ctx.lineTo(125, 34);
+    ctx.lineTo(10, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.rotate(tilt);
+
+    // Animated thruster flame behind the suit when moving
+    if (speedMag > 18) {
+      const flameLen = 10 + Math.sin(p.thrusterPhase * 1.8) * 5;
+      ctx.fillStyle = "rgba(255, 130, 30, 0.85)";
+      ctx.beginPath();
+      ctx.moveTo(-14, 4);
+      ctx.lineTo(-14 - flameLen, 8);
+      ctx.lineTo(-14, 12);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Main volcanic diving suit hull
+    const hullColor = p.heatFlash > 0 ? "#ff6b4a" : "#c87d44";
+    ctx.fillStyle = hullColor;
+    ctx.strokeStyle = "#33190d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing glass visor facing aim direction
+    const vx = Math.cos(p.aimAngle) * 7;
+    const vy = Math.sin(p.aimAngle) * 6;
+    ctx.fillStyle = "#8cf4ff";
+    ctx.strokeStyle = "#1c3b47";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(vx, vy, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Interaction prompt when close to a prism stalk
+    if (p.nearbyStalkIndex >= 0 && state.mode === GAME_STATES.PLAYING) {
+      const stalk = state.prismStalks[p.nearbyStalkIndex];
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#9ef2ff";
+      ctx.font = `600 11px "Segoe UI", sans-serif`;
+      ctx.fillText(`[F] ROTATE P${stalk.id}`, p.x, p.y - 28);
+      ctx.restore();
+    }
+  }
+
   function drawPlayingHint(width, height) {
     if (state.mode !== GAME_STATES.PLAYING) return;
     ctx.save();
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(245, 230, 216, 0.78)";
-    ctx.font = `400 ${Math.round(Math.min(width, height) * 0.026)}px "Segoe UI", sans-serif`;
+    ctx.font = `400 ${Math.round(Math.min(width, height) * 0.024)}px "Segoe UI", sans-serif`;
     ctx.fillText(
-      "Drag prism stalks or press Q/E (←/→) to rotate • 1/2/3 or Tab to switch • P/Esc to Pause",
+      "WASD / Arrows: Move • Mouse: Aim • Q/E or Drag: Rotate Prism • F: Interact • P/Esc: Pause",
       width * 0.5,
       height * 0.94
     );
@@ -889,6 +1074,7 @@
     drawLavaRiver(width, height);
     drawLightBeam(width, height);
     drawPrismStalks(width, height);
+    drawPlayer();
     drawEmbers(width, height);
     drawPeriscopeReticle(width, height);
     drawPlayingHint(width, height);

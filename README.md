@@ -25,7 +25,13 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 ### Phase 4: Periscope System
 - 3 rotatable prism stalks with adjustable angles and brass mechanical columns.
 - Realistic ray-segment light reflection using the law of reflection (`R = D - 2(D·N)N`).
-- Interactive controls: drag any prism stalk with the mouse/pointer, press `Q`/`E` or `←`/`→` to rotate, and `1`/`2`/`3` or `Tab` to switch stalks.
+- Interactive controls: drag any prism stalk with the mouse/pointer, press `Q`/`E` to rotate, and `1`/`2`/`3` or `Tab` to switch stalks.
+
+### Phase 5: Player Character
+- Controllable volcanic diving suit with smooth `WASD` / Arrow key movement.
+- Mouse-aiming visor and headlamp light cone.
+- Collision detection against tunnel ceiling, molten lava floor (with heat bounce/flash), and prism stalk heads.
+- Animated bobbing, velocity tilt, thruster flame trail, and `[F]` interaction prompt near prism stalks.
 
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
