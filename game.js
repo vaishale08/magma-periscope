@@ -267,8 +267,44 @@
   }
 
   function configureTargetForLevel() {
-    const yPositions = [0.56, 0.30, 0.68];
-    state.target.ny = yPositions[(state.selectedLevel.id - 1) % yPositions.length];
+    const { width, height } = state.viewport;
+    const lvl = state.selectedLevel.id;
+
+    if (lvl === 1) {
+      // Phase 10: Beginner-friendly Tutorial Level (1 prism, 1 target, 1 slow sentry, 1 vent)
+      state.prismStalks = [
+        { id: 1, nx: 0.44, ny: 0.42, baseY: 0.88, mirrorLen: 64, angle: Math.PI * 0.20 },
+      ];
+      state.selectedStalkIndex = 0;
+      state.sentries = [
+        { id: 1, x: 0.66 * width, y: 0.68 * height, minXn: 0.54, maxXn: 0.78, ny: 0.68, dir: 1, speed: 44, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 120, viewFov: 0.36 },
+      ];
+      state.vents = [
+        { id: 1, nx: 0.26, width: 34, heightFactor: 0.46, cycle: 6.8, warnAt: 3.6, eruptAt: 5.2, phase: 0.0, state: "IDLE", steamOffset: 0 },
+      ];
+      state.target.nx = 0.86;
+      state.target.ny = 0.62;
+    } else {
+      // Full challenge for Levels 2 & 3 (3 prisms, 2 sentries, 3 vents)
+      state.prismStalks = [
+        { id: 1, nx: 0.30, ny: 0.42, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.24 },
+        { id: 2, nx: 0.56, ny: 0.62, baseY: 0.88, mirrorLen: 54, angle: -Math.PI * 0.22 },
+        { id: 3, nx: 0.78, ny: 0.34, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.18 },
+      ];
+      state.selectedStalkIndex = 0;
+      state.sentries = [
+        { id: 1, x: 0.52 * width, y: 0.30 * height, minXn: 0.32, maxXn: 0.60, ny: 0.30, dir: 1, speed: 68, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 145, viewFov: 0.42 },
+        { id: 2, x: 0.80 * width, y: 0.66 * height, minXn: 0.56, maxXn: 0.86, ny: 0.66, dir: -1, speed: 78, alertLevel: 0, state: "PATROL", bobPhase: 1.7, viewRange: 140, viewFov: 0.42 },
+      ];
+      state.vents = [
+        { id: 1, nx: 0.24, width: 34, heightFactor: 0.56, cycle: 5.8, warnAt: 3.1, eruptAt: 4.3, phase: 0.0, state: "IDLE", steamOffset: 0 },
+        { id: 2, nx: 0.50, width: 36, heightFactor: 0.64, cycle: 6.2, warnAt: 3.4, eruptAt: 4.6, phase: 2.2, state: "IDLE", steamOffset: 0 },
+        { id: 3, nx: 0.84, width: 34, heightFactor: 0.58, cycle: 5.4, warnAt: 2.8, eruptAt: 3.9, phase: 4.0, state: "IDLE", steamOffset: 0 },
+      ];
+      state.target.nx = 0.92;
+      state.target.ny = lvl === 2 ? 0.30 : 0.68;
+    }
+
     state.target.charge = 0;
     state.target.beamHit = false;
     state.target.chimeTimer = 0;
@@ -1709,6 +1745,32 @@
     ctx.restore();
   }
 
+  function drawTutorialOverlay(width) {
+    if (state.mode !== GAME_STATES.PLAYING || state.selectedLevel.id !== 1) return;
+
+    const tip = state.target.beamHit
+      ? "Great! Hold the beam on the TARGET crystal until it charges to 100%!"
+      : "Tutorial: 1) Move with WASD / Arrows   2) Drag P1 or press Q / E to aim the beam at TARGET";
+
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 9, 6, 0.72)";
+    ctx.strokeStyle = "rgba(255, 179, 71, 0.55)";
+    ctx.lineWidth = 1.5;
+    const boxW = Math.min(width - 40, 680);
+    const boxX = (width - boxW) * 0.5;
+    ctx.beginPath();
+    ctx.roundRect(boxX, 34, boxW, 30, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = state.target.beamHit ? "#9ef2ff" : "#ffe0a3";
+    ctx.font = `600 12px "Segoe UI", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(tip, width * 0.5, 49);
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = state.viewport;
     ctx.clearRect(0, 0, width, height);
@@ -1729,6 +1791,7 @@
     drawRestrictedVisibility(width, height);
     drawEmbers(width, height);
     drawPeriscopeReticle(width, height);
+    drawTutorialOverlay(width);
     drawPlayingHint(width, height);
   }
 
@@ -1749,6 +1812,7 @@
 
   function init() {
     resizeCanvas();
+    configureTargetForLevel();
     updateSoundButtons();
     setScreen(GAME_STATES.TITLE);
     bindEvents();

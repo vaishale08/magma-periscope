@@ -55,6 +55,11 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Visual charge ring, pulsing halo, and rising harmonic audio feedback when aligned.
 - Completion condition triggers the `LEVEL COMPLETE` overlay with **Next Level**, **Replay Level**, and **Main Menu** actions.
 
+### Phase 10: Level 1 (Tutorial)
+- Beginner-friendly **Magma Trench** tutorial with 1 wide prism stalk (`P1`), 1 target crystal, 1 slow sentry, and 1 gentle vent.
+- On-canvas step-by-step instruction banner that reacts live when the beam locks onto the target.
+- Levels 2 and 3 expand into the full 3-prism, 2-sentry, 3-vent challenge.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.
