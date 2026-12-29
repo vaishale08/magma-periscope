@@ -101,11 +101,32 @@
       keys: new Set(),
       pointer: { x: GAME_CONFIG.logicalWidth / 2, y: GAME_CONFIG.logicalHeight / 2, down: false },
     },
+    scrollX: 0,
     embers: Array.from({ length: 28 }, (_, i) => ({
       x: (i * 0.037) % 1,
       y: (i * 0.13) % 1,
       speed: 0.04 + (i % 5) * 0.015,
       size: 1.5 + (i % 3) * 1.2,
+    })),
+    // Volcanic tunnel basalt pillars (repeating normalized segments)
+    basaltSegments: Array.from({ length: 16 }, (_, i) => ({
+      index: i,
+      topHeight: 0.14 + ((i * 7) % 5) * 0.032,
+      bottomHeight: 0.16 + ((i * 5) % 4) * 0.025,
+      widthFactor: 0.85 + ((i * 3) % 4) * 0.1,
+      hasCrystal: i % 3 === 0,
+      crystalTop: i % 2 === 0,
+      crystalColor: i % 6 === 0 ? "#ff5c38" : i % 3 === 0 ? "#4de6ff" : "#ffb347",
+    })),
+    // Rising smoke & steam plumes
+    steamParticles: Array.from({ length: 22 }, (_, i) => ({
+      x: (i * 0.049) % 1,
+      y: 0.35 + ((i * 0.17) % 0.65),
+      speed: 0.035 + (i % 4) * 0.012,
+      radius: 14 + (i % 5) * 7,
+      alpha: 0.08 + (i % 4) * 0.035,
+      isSteam: i % 2 === 0,
+      drift: ((i % 5) - 2) * 0.008,
     })),
   };
 
@@ -194,6 +215,7 @@
   function restartGame() {
     state.depth = 0;
     state.elapsed = 0;
+    state.scrollX = 0;
     playTone(220, 0.18, "triangle", 0.08);
     setScreen(GAME_STATES.PLAYING);
   }
@@ -302,16 +324,32 @@
   function update(dt) {
     state.elapsed += dt;
 
+    const speedFactor = state.selectedLevel.speedMultiplier;
+    // Scroll the volcanic tunnel smoothly (faster while actively playing)
+    if (state.mode === GAME_STATES.PLAYING) {
+      state.scrollX += 68 * speedFactor * dt;
+      state.depth += dt * GAME_CONFIG.baseDepthRate * speedFactor;
+    } else if (state.mode !== GAME_STATES.PAUSED) {
+      state.scrollX += 20 * speedFactor * dt;
+    }
+
     // Animate rising volcanic embers across all screens
     for (const ember of state.embers) {
-      ember.y -= ember.speed * state.selectedLevel.speedMultiplier * dt;
+      ember.y -= ember.speed * speedFactor * dt;
       if (ember.y < -0.05) {
         ember.y = 1.05;
       }
     }
 
-    if (state.mode === GAME_STATES.PLAYING) {
-      state.depth += dt * GAME_CONFIG.baseDepthRate * state.selectedLevel.speedMultiplier;
+    // Animate smoke and steam plumes
+    for (const p of state.steamParticles) {
+      p.y -= p.speed * speedFactor * dt;
+      p.x += p.drift * dt;
+      if (p.y < -0.1) {
+        p.y = 0.92;
+      }
+      if (p.x < -0.05) p.x = 1.05;
+      if (p.x > 1.05) p.x = -0.05;
     }
 
     state.fpsTimer += dt;
@@ -328,19 +366,19 @@
     const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * 1.6);
 
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-    bgGrad.addColorStop(0, "#120806");
-    bgGrad.addColorStop(0.65, "#260f08");
+    bgGrad.addColorStop(0, "#0b0504");
+    bgGrad.addColorStop(0.55, "#230e07");
     bgGrad.addColorStop(1, state.selectedLevel.horizonColor);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    const glowRadius = Math.max(width, height) * (0.45 + pulse * 0.04);
+    const glowRadius = Math.max(width, height) * (0.48 + pulse * 0.04);
     const glow = ctx.createRadialGradient(
       width * 0.5,
-      height * 0.92,
+      height * 0.9,
       10,
       width * 0.5,
-      height * 0.92,
+      height * 0.9,
       glowRadius
     );
     glow.addColorStop(0, state.selectedLevel.glowColor);
@@ -350,13 +388,197 @@
     ctx.fillRect(0, 0, width, height);
   }
 
+  function drawDistantTunnel(width, height) {
+    const offset = state.scrollX * 0.35;
+    const step = 90;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 8, 6, 0.72)";
+    // Far ceiling silhouette
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let x = -step; x <= width + step; x += step) {
+      const worldX = x + offset;
+      const y = height * 0.22 + Math.sin(worldX * 0.008) * 24 + Math.cos(worldX * 0.017) * 12;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Far floor ridge silhouette
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    for (let x = -step; x <= width + step; x += step) {
+      const worldX = x + offset;
+      const y = height * 0.78 + Math.cos(worldX * 0.009) * 18 + Math.sin(worldX * 0.021) * 10;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCrystalCluster(x, y, color, facingDown) {
+    const dir = facingDown ? 1 : -1;
+    const pulse = 0.65 + 0.35 * Math.sin(state.elapsed * 3.2 + x * 0.05);
+
+    ctx.save();
+    // Soft glow halo
+    const halo = ctx.createRadialGradient(x, y + dir * 16, 2, x, y + dir * 16, 34);
+    halo.addColorStop(0, `${color}${Math.round(pulse * 95).toString(16).padStart(2, "0")}`);
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y + dir * 16, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Main crystal shard
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.8 + pulse * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y);
+    ctx.lineTo(x, y + dir * 28);
+    ctx.lineTo(x + 7, y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Side shard
+    ctx.beginPath();
+    ctx.moveTo(x + 5, y);
+    ctx.lineTo(x + 15, y + dir * 18);
+    ctx.lineTo(x + 13, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBasaltWalls(width, height) {
+    const segCount = state.basaltSegments.length;
+    const segWidth = width / 8;
+    const totalWidth = segCount * segWidth;
+    const offset = state.scrollX % totalWidth;
+
+    ctx.save();
+    for (let pass = -1; pass <= 1; pass++) {
+      for (const seg of state.basaltSegments) {
+        const x = seg.index * segWidth - offset + pass * totalWidth;
+        if (x + segWidth < -40 || x > width + 40) continue;
+
+        const w = segWidth * seg.widthFactor;
+        const topH = seg.topHeight * height;
+        const botH = seg.bottomHeight * height;
+
+        // Top basalt column
+        const topGrad = ctx.createLinearGradient(x, 0, x, topH);
+        topGrad.addColorStop(0, "#140b0a");
+        topGrad.addColorStop(0.85, "#2b1612");
+        topGrad.addColorStop(1, "#5c2614");
+        ctx.fillStyle = topGrad;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + w, 0);
+        ctx.lineTo(x + w * 0.88, topH * 0.82);
+        ctx.lineTo(x + w * 0.55, topH);
+        ctx.lineTo(x + w * 0.2, topH * 0.76);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bottom basalt column
+        const botY = height - botH;
+        const botGrad = ctx.createLinearGradient(x, botY, x, height);
+        botGrad.addColorStop(0, "#662812");
+        botGrad.addColorStop(0.25, "#2b1511");
+        botGrad.addColorStop(1, "#120908");
+        ctx.fillStyle = botGrad;
+        ctx.beginPath();
+        ctx.moveTo(x, height);
+        ctx.lineTo(x + w, height);
+        ctx.lineTo(x + w * 0.9, botY + botH * 0.18);
+        ctx.lineTo(x + w * 0.48, botY);
+        ctx.lineTo(x + w * 0.14, botY + botH * 0.24);
+        ctx.closePath();
+        ctx.fill();
+
+        if (seg.hasCrystal) {
+          if (seg.crystalTop) {
+            drawCrystalCluster(x + w * 0.54, topH - 4, seg.crystalColor, true);
+          } else {
+            drawCrystalCluster(x + w * 0.48, botY + 4, seg.crystalColor, false);
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawLavaRiver(width, height) {
+    const lavaBaseY = height * 0.89;
+    ctx.save();
+
+    // Upward heat glow from the molten surface
+    const heatGrad = ctx.createLinearGradient(0, lavaBaseY - 60, 0, height);
+    heatGrad.addColorStop(0, "rgba(255, 80, 0, 0)");
+    heatGrad.addColorStop(0.6, "rgba(255, 90, 15, 0.26)");
+    heatGrad.addColorStop(1, "rgba(255, 160, 40, 0.55)");
+    ctx.fillStyle = heatGrad;
+    ctx.fillRect(0, lavaBaseY - 60, width, height - (lavaBaseY - 60));
+
+    // Molten lava wave body
+    const lavaGrad = ctx.createLinearGradient(0, lavaBaseY - 12, 0, height);
+    lavaGrad.addColorStop(0, "#ffe066");
+    lavaGrad.addColorStop(0.28, "#ff6a1a");
+    lavaGrad.addColorStop(0.75, "#c92a00");
+    lavaGrad.addColorStop(1, "#5c0f00");
+
+    ctx.fillStyle = lavaGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    for (let x = 0; x <= width + 24; x += 24) {
+      const wave =
+        Math.sin(x * 0.02 + state.elapsed * 2.8) * 6 +
+        Math.cos(x * 0.045 - state.elapsed * 1.9) * 3;
+      ctx.lineTo(x, lavaBaseY + wave);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSmokeAndSteam(width, height) {
+    ctx.save();
+    for (const p of state.steamParticles) {
+      const x = p.x * width + Math.sin(state.elapsed * 1.2 + p.y * 10) * 10;
+      const y = p.y * height;
+      const lifeFade = Math.max(0, Math.min(1, p.y));
+      const r = p.radius * (1.25 - lifeFade * 0.35);
+
+      const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+      if (p.isSteam) {
+        grad.addColorStop(0, `rgba(255, 225, 200, ${p.alpha * lifeFade})`);
+        grad.addColorStop(1, "rgba(255, 225, 200, 0)");
+      } else {
+        grad.addColorStop(0, `rgba(45, 24, 18, ${p.alpha * 1.6 * lifeFade})`);
+        grad.addColorStop(1, "rgba(20, 10, 8, 0)");
+      }
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawEmbers(width, height) {
     ctx.save();
     for (const ember of state.embers) {
       const sway = Math.sin(state.elapsed * 2 + ember.x * 20) * 6;
       const x = ember.x * width + sway;
       const y = ember.y * height;
-      ctx.fillStyle = "rgba(255, 160, 64, 0.65)";
+      ctx.fillStyle = "rgba(255, 175, 75, 0.8)";
       ctx.beginPath();
       ctx.arc(x, y, ember.size, 0, Math.PI * 2);
       ctx.fill();
@@ -410,6 +632,10 @@
     ctx.clearRect(0, 0, width, height);
 
     drawBackground(width, height);
+    drawDistantTunnel(width, height);
+    drawSmokeAndSteam(width, height);
+    drawBasaltWalls(width, height);
+    drawLavaRiver(width, height);
     drawEmbers(width, height);
     drawPeriscopeReticle(width, height);
     drawPlayingHint(width, height);

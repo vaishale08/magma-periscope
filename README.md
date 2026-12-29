@@ -16,6 +16,12 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - **Sound**: Working ON/OFF toggle backed by Web Audio API synthesized UI tones.
 - **Restart**: Resets depth and restarts the active level (available in both Main Menu and Pause Menu).
 
+### Phase 3: Volcanic Environment
+- Parallax scrolling volcanic tunnels with jagged basalt ceiling and floor walls.
+- Animated flowing lava river with upward incandescent heat glow.
+- Pulsing glowing crystal clusters anchored to basalt formations.
+- Rising smoke plumes, steam vents, and floating magma embers.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.
