@@ -39,6 +39,11 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Secondary reflected spotlight beams when a spotlight sweeps across a rotatable prism stalk.
 - Offscreen `destination-out` lighting mask for restricted visibility during gameplay.
 
+### Phase 7: Sentry AI
+- Two patrolling volcanic drone sentries with bobbing movement animations and glowing scanner eyes.
+- Directional detection cones that shift from amber (`PATROL`) to crimson (`ALERT`) when spotting the player.
+- Suspicion meter, direct-intercept detection, and a `MISSION FAILED` overlay with **Retry Level** and **Main Menu** actions.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.

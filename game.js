@@ -44,6 +44,7 @@
     INSTRUCTIONS: "INSTRUCTIONS",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
+    GAME_OVER: "GAME_OVER",
   };
 
   const canvas = document.getElementById("game-canvas");
@@ -65,6 +66,8 @@
   const levelMenuEl = document.getElementById("level-menu");
   const instructionsMenuEl = document.getElementById("instructions-menu");
   const pauseMenuEl = document.getElementById("pause-menu");
+  const gameoverMenuEl = document.getElementById("gameover-menu");
+  const gameoverReasonEl = document.getElementById("gameover-reason");
 
   const btnPlay = document.getElementById("btn-play");
   const btnLevels = document.getElementById("btn-levels");
@@ -78,6 +81,8 @@
   const btnPauseRestart = document.getElementById("btn-pause-restart");
   const btnPauseSound = document.getElementById("btn-pause-sound");
   const btnPauseMenu = document.getElementById("btn-pause-menu");
+  const btnRetry = document.getElementById("btn-retry");
+  const btnGameoverMenu = document.getElementById("btn-gameover-menu");
   const levelCards = Array.from(document.querySelectorAll(".level-card"));
 
   const state = {
@@ -160,6 +165,11 @@
       { x1n: 0.67, y1n: 0.48, x2n: 0.67, y2n: 0.74 },
     ],
     lightCanvas: document.createElement("canvas"),
+    // Phase 7: Patrolling Sentry AI drones
+    sentries: [
+      { id: 1, x: 380, y: 210, minXn: 0.32, maxXn: 0.60, ny: 0.30, dir: 1, speed: 68, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 145, viewFov: 0.42 },
+      { id: 2, x: 690, y: 360, minXn: 0.56, maxXn: 0.86, ny: 0.66, dir: -1, speed: 78, alertLevel: 0, state: "PATROL", bobPhase: 1.7, viewRange: 140, viewFov: 0.42 },
+    ],
   };
 
   function ensureAudioContext() {
@@ -236,7 +246,26 @@
     levelMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.LEVEL_SELECT);
     instructionsMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.INSTRUCTIONS);
     pauseMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.PAUSED);
+    gameoverMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.GAME_OVER);
     updateHud();
+  }
+
+  function resetSentries() {
+    const { width, height } = state.viewport;
+    state.sentries.forEach((s, idx) => {
+      s.x = (idx === 0 ? 0.52 : 0.80) * width;
+      s.y = s.ny * height;
+      s.dir = idx === 0 ? 1 : -1;
+      s.alertLevel = 0;
+      s.state = "PATROL";
+    });
+  }
+
+  function triggerGameOver(reason) {
+    if (state.mode === GAME_STATES.GAME_OVER) return;
+    if (gameoverReasonEl) gameoverReasonEl.textContent = reason;
+    playTone(140, 0.32, "sawtooth", 0.09);
+    setScreen(GAME_STATES.GAME_OVER);
   }
 
   function startGame() {
@@ -253,6 +282,7 @@
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.heatFlash = 0;
+    resetSentries();
     playTone(220, 0.18, "triangle", 0.08);
     setScreen(GAME_STATES.PLAYING);
   }
@@ -311,6 +341,11 @@
     btnPauseRestart?.addEventListener("click", restartGame);
     btnPauseSound?.addEventListener("click", toggleSound);
     btnPauseMenu?.addEventListener("click", () => {
+      playTone(240, 0.08, "triangle", 0.06);
+      setScreen(GAME_STATES.TITLE);
+    });
+    btnRetry?.addEventListener("click", restartGame);
+    btnGameoverMenu?.addEventListener("click", () => {
       playTone(240, 0.08, "triangle", 0.06);
       setScreen(GAME_STATES.TITLE);
     });
@@ -491,6 +526,59 @@
     });
   }
 
+  function updateSentries(dt) {
+    const { width, height } = state.viewport;
+    const p = state.player;
+    const speedMult = state.selectedLevel.speedMultiplier;
+
+    for (const s of state.sentries) {
+      s.bobPhase += dt * (s.state === "ALERT" ? 9 : 4.2);
+      const minX = s.minXn * width;
+      const maxX = s.maxXn * width;
+      const baseY = s.ny * height;
+
+      s.x += s.dir * s.speed * (s.state === "ALERT" ? 1.45 : 1) * speedMult * dt;
+      s.y = baseY + Math.sin(s.bobPhase) * 6;
+      if (s.x <= minX) {
+        s.x = minX;
+        s.dir = 1;
+      } else if (s.x >= maxX) {
+        s.x = maxX;
+        s.dir = -1;
+      }
+
+      // Check if player is inside sentry's directional detection cone
+      const dx = p.x - s.x;
+      const dy = p.y - s.y;
+      const dist = Math.hypot(dx, dy);
+      const facingAngle = s.dir >= 0 ? 0 : Math.PI;
+      const angleToPlayer = Math.atan2(dy, dx);
+      let diff = angleToPlayer - facingAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      const inCone = dist < s.viewRange && Math.abs(diff) < s.viewFov;
+      const directCatch = dist < p.radius + 16;
+
+      if (directCatch) {
+        triggerGameOver(`Sentry #${s.id} intercepted you!`);
+        return;
+      }
+
+      if (inCone) {
+        s.alertLevel = Math.min(1, s.alertLevel + dt * 0.95);
+        s.state = "ALERT";
+        if (s.alertLevel >= 1) {
+          triggerGameOver(`Sentry #${s.id} locked onto your position!`);
+          return;
+        }
+      } else {
+        s.alertLevel = Math.max(0, s.alertLevel - dt * 0.45);
+        s.state = s.alertLevel > 0.15 ? "ALERT" : "PATROL";
+      }
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
 
@@ -501,6 +589,7 @@
       state.depth += dt * GAME_CONFIG.baseDepthRate * speedFactor;
 
       updatePlayer(dt);
+      updateSentries(dt);
 
       // Keyboard rotation for the selected prism stalk (Q/E)
       const stalk = state.prismStalks[state.selectedStalkIndex];
@@ -1280,6 +1369,69 @@
     ctx.drawImage(lc, 0, 0, width, height);
   }
 
+  function drawSentries() {
+    if (state.mode !== GAME_STATES.PLAYING && state.mode !== GAME_STATES.PAUSED && state.mode !== GAME_STATES.GAME_OVER) {
+      return;
+    }
+
+    ctx.save();
+    for (const s of state.sentries) {
+      const facingAngle = s.dir >= 0 ? 0 : Math.PI;
+      const isAlert = s.state === "ALERT";
+
+      // Detection zone cone
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(facingAngle);
+      const coneGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, s.viewRange);
+      if (isAlert) {
+        coneGrad.addColorStop(0, "rgba(255, 55, 45, 0.42)");
+        coneGrad.addColorStop(1, "rgba(255, 30, 20, 0)");
+      } else {
+        coneGrad.addColorStop(0, "rgba(255, 195, 70, 0.24)");
+        coneGrad.addColorStop(1, "rgba(255, 140, 25, 0)");
+      }
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, s.viewRange, -s.viewFov, s.viewFov);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Sentry drone body
+      ctx.fillStyle = isAlert ? "#7a1d17" : "#3a251f";
+      ctx.strokeStyle = isAlert ? "#ff4e3b" : "#9c623a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, 17, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing scanner eye facing patrol direction
+      const eyeX = s.x + s.dir * 8;
+      ctx.fillStyle = isAlert ? "#ff4e3b" : "#ffd04d";
+      ctx.beginPath();
+      ctx.arc(eyeX, s.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Alert indicator & suspicion bar
+      if (s.alertLevel > 0.05) {
+        ctx.fillStyle = "#ff4e3b";
+        ctx.font = `700 14px "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText("!", s.x, s.y - 24);
+
+        const barW = 32;
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillRect(s.x - barW / 2, s.y - 20, barW, 4);
+        ctx.fillStyle = s.alertLevel > 0.65 ? "#ff3b2f" : "#ffae36";
+        ctx.fillRect(s.x - barW / 2, s.y - 20, barW * s.alertLevel, 4);
+      }
+    }
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = state.viewport;
     ctx.clearRect(0, 0, width, height);
@@ -1293,6 +1445,7 @@
     drawSpotlights(width, height);
     drawLightBeam(width, height);
     drawPrismStalks(width, height);
+    drawSentries();
     drawPlayer();
     drawRestrictedVisibility(width, height);
     drawEmbers(width, height);
