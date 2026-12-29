@@ -22,6 +22,11 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Pulsing glowing crystal clusters anchored to basalt formations.
 - Rising smoke plumes, steam vents, and floating magma embers.
 
+### Phase 4: Periscope System
+- 3 rotatable prism stalks with adjustable angles and brass mechanical columns.
+- Realistic ray-segment light reflection using the law of reflection (`R = D - 2(D·N)N`).
+- Interactive controls: drag any prism stalk with the mouse/pointer, press `Q`/`E` or `←`/`→` to rotate, and `1`/`2`/`3` or `Tab` to switch stalks.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.

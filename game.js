@@ -128,6 +128,14 @@
       isSteam: i % 2 === 0,
       drift: ((i % 5) - 2) * 0.008,
     })),
+    // Phase 4: Rotatable periscope prism stalks
+    selectedStalkIndex: 0,
+    draggingStalkIndex: -1,
+    prismStalks: [
+      { id: 1, nx: 0.30, ny: 0.42, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.24 },
+      { id: 2, nx: 0.56, ny: 0.62, baseY: 0.88, mirrorLen: 54, angle: -Math.PI * 0.22 },
+      { id: 3, nx: 0.78, ny: 0.34, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.18 },
+    ],
   };
 
   function ensureAudioContext() {
@@ -288,6 +296,15 @@
       if (event.code === "Enter" && state.mode === GAME_STATES.TITLE) {
         event.preventDefault();
         startGame();
+      } else if (event.code === "Digit1" || event.code === "Digit2" || event.code === "Digit3") {
+        if (state.mode === GAME_STATES.PLAYING) {
+          state.selectedStalkIndex = Number(event.code.replace("Digit", "")) - 1;
+          playTone(540 + state.selectedStalkIndex * 70, 0.06, "sine", 0.05);
+        }
+      } else if (event.code === "Tab" && state.mode === GAME_STATES.PLAYING) {
+        event.preventDefault();
+        state.selectedStalkIndex = (state.selectedStalkIndex + 1) % state.prismStalks.length;
+        playTone(540 + state.selectedStalkIndex * 70, 0.06, "sine", 0.05);
       } else if (event.code === "KeyP" || event.code === "Escape") {
         if (state.mode === GAME_STATES.PLAYING) {
           playTone(260, 0.08, "triangle", 0.05);
@@ -307,17 +324,52 @@
 
     canvas.addEventListener("pointermove", (event) => {
       const rect = canvas.getBoundingClientRect();
-      state.input.pointer.x = event.clientX - rect.left;
-      state.input.pointer.y = event.clientY - rect.top;
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      state.input.pointer.x = px;
+      state.input.pointer.y = py;
+
+      if (state.mode === GAME_STATES.PLAYING && state.draggingStalkIndex >= 0) {
+        const stalk = state.prismStalks[state.draggingStalkIndex];
+        const sx = stalk.nx * state.viewport.width;
+        const sy = stalk.ny * state.viewport.height;
+        stalk.angle = Math.atan2(py - sy, px - sx);
+      }
     });
 
-    canvas.addEventListener("pointerdown", () => {
+    canvas.addEventListener("pointerdown", (event) => {
+      const rect = canvas.getBoundingClientRect();
+      const px = event.clientX - rect.left;
+      const py = event.clientY - rect.top;
+      state.input.pointer.x = px;
+      state.input.pointer.y = py;
       state.input.pointer.down = true;
       ensureAudioContext();
+
+      if (state.mode === GAME_STATES.PLAYING) {
+        // Select and start dragging nearest prism stalk within hit radius
+        let nearestIdx = -1;
+        let nearestDist = 48;
+        state.prismStalks.forEach((stalk, idx) => {
+          const sx = stalk.nx * state.viewport.width;
+          const sy = stalk.ny * state.viewport.height;
+          const d = Math.hypot(px - sx, py - sy);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearestIdx = idx;
+          }
+        });
+        if (nearestIdx >= 0) {
+          state.selectedStalkIndex = nearestIdx;
+          state.draggingStalkIndex = nearestIdx;
+          playTone(580 + nearestIdx * 65, 0.06, "sine", 0.05);
+        }
+      }
     });
 
     window.addEventListener("pointerup", () => {
       state.input.pointer.down = false;
+      state.draggingStalkIndex = -1;
     });
   }
 
@@ -329,6 +381,18 @@
     if (state.mode === GAME_STATES.PLAYING) {
       state.scrollX += 68 * speedFactor * dt;
       state.depth += dt * GAME_CONFIG.baseDepthRate * speedFactor;
+
+      // Keyboard rotation for the selected prism stalk
+      const stalk = state.prismStalks[state.selectedStalkIndex];
+      if (stalk) {
+        const rotateSpeed = 1.65;
+        if (state.input.keys.has("KeyQ") || state.input.keys.has("ArrowLeft")) {
+          stalk.angle -= rotateSpeed * dt;
+        }
+        if (state.input.keys.has("KeyE") || state.input.keys.has("ArrowRight")) {
+          stalk.angle += rotateSpeed * dt;
+        }
+      }
     } else if (state.mode !== GAME_STATES.PAUSED) {
       state.scrollX += 20 * speedFactor * dt;
     }
@@ -613,16 +677,203 @@
     ctx.restore();
   }
 
+  function intersectRaySegment(ox, oy, dx, dy, x1, y1, x2, y2) {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const denom = dx * vy - dy * vx;
+    if (Math.abs(denom) < 1e-6) return null;
+
+    const qx = x1 - ox;
+    const qy = y1 - oy;
+    const t = (qx * vy - qy * vx) / denom;
+    const u = (qx * dy - qy * dx) / denom;
+    if (t > 1.5 && u >= 0 && u <= 1) {
+      return { t, x: ox + dx * t, y: oy + dy * t };
+    }
+    return null;
+  }
+
+  function traceLightBeam(width, height) {
+    let ox = 0;
+    let oy = height * 0.42;
+    let dx = 1;
+    let dy = 0;
+
+    const points = [{ x: ox, y: oy }];
+    const hits = [];
+    const maxBounces = 6;
+    let lastStalkId = -1;
+
+    for (let bounce = 0; bounce < maxBounces; bounce++) {
+      let bestHit = null;
+      let hitStalk = null;
+
+      for (const stalk of state.prismStalks) {
+        if (stalk.id === lastStalkId) continue;
+        const cx = stalk.nx * width;
+        const cy = stalk.ny * height;
+        const half = stalk.mirrorLen * 0.5;
+        const cos = Math.cos(stalk.angle);
+        const sin = Math.sin(stalk.angle);
+        const x1 = cx - cos * half;
+        const y1 = cy - sin * half;
+        const x2 = cx + cos * half;
+        const y2 = cy + sin * half;
+
+        const hit = intersectRaySegment(ox, oy, dx, dy, x1, y1, x2, y2);
+        if (hit && (!bestHit || hit.t < bestHit.t)) {
+          bestHit = hit;
+          hitStalk = stalk;
+        }
+      }
+
+      if (!bestHit || !hitStalk) {
+        points.push({ x: ox + dx * (width + height), y: oy + dy * (width + height) });
+        break;
+      }
+
+      points.push({ x: bestHit.x, y: bestHit.y });
+      hits.push({ x: bestHit.x, y: bestHit.y });
+
+      // Compute surface normal perpendicular to the prism mirror plane
+      let nx = -Math.sin(hitStalk.angle);
+      let ny = Math.cos(hitStalk.angle);
+      // Ensure normal faces against the incoming ray
+      if (dx * nx + dy * ny > 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+
+      // Law of reflection: R = D - 2(D·N)N
+      const dot = dx * nx + dy * ny;
+      dx = dx - 2 * dot * nx;
+      dy = dy - 2 * dot * ny;
+      ox = bestHit.x;
+      oy = bestHit.y;
+      lastStalkId = hitStalk.id;
+    }
+
+    return { points, hits };
+  }
+
+  function drawLightBeam(width, height) {
+    const { points, hits } = traceLightBeam(width, height);
+
+    ctx.save();
+    // Emitter glow on left wall
+    const emitterGrad = ctx.createRadialGradient(8, height * 0.42, 2, 8, height * 0.42, 28);
+    emitterGrad.addColorStop(0, "rgba(255, 245, 190, 0.95)");
+    emitterGrad.addColorStop(0.5, "rgba(255, 175, 45, 0.45)");
+    emitterGrad.addColorStop(1, "rgba(255, 120, 0, 0)");
+    ctx.fillStyle = emitterGrad;
+    ctx.beginPath();
+    ctx.arc(8, height * 0.42, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer beam glow
+    ctx.strokeStyle = "rgba(255, 200, 80, 0.35)";
+    ctx.lineWidth = 10;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    points.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+    ctx.stroke();
+
+    // Crisp inner core ray
+    ctx.strokeStyle = "rgba(255, 248, 210, 0.95)";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Reflection flash nodes
+    for (const h of hits) {
+      const flash = ctx.createRadialGradient(h.x, h.y, 1, h.x, h.y, 18);
+      flash.addColorStop(0, "rgba(255, 255, 235, 1)");
+      flash.addColorStop(0.45, "rgba(120, 235, 255, 0.65)");
+      flash.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = flash;
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPrismStalks(width, height) {
+    ctx.save();
+    state.prismStalks.forEach((stalk, idx) => {
+      const x = stalk.nx * width;
+      const y = stalk.ny * height;
+      const baseY = stalk.baseY * height;
+      const isSelected = state.mode === GAME_STATES.PLAYING && idx === state.selectedStalkIndex;
+
+      // Brass mechanical stalk column
+      const stalkGrad = ctx.createLinearGradient(x - 6, y, x + 6, y);
+      stalkGrad.addColorStop(0, "#3b2316");
+      stalkGrad.addColorStop(0.5, "#8f5f3b");
+      stalkGrad.addColorStop(1, "#2b180e");
+      ctx.fillStyle = stalkGrad;
+      ctx.fillRect(x - 5, y, 10, baseY - y);
+
+      // Selection ring & angle label
+      if (isSelected) {
+        ctx.strokeStyle = "rgba(77, 230, 255, 0.78)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(x, y, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const deg = Math.round(((stalk.angle * 180) / Math.PI) % 360);
+        ctx.fillStyle = "#9ef2ff";
+        ctx.font = `600 11px "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText(`P${stalk.id} ${deg}°`, x, y - 42);
+      }
+
+      // Rotatable prism housing & reflective mirror surface
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(stalk.angle);
+
+      const half = stalk.mirrorLen * 0.5;
+      // Dark backing
+      ctx.fillStyle = "#211510";
+      ctx.strokeStyle = isSelected ? "#73ecff" : "#a86c3e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-half - 3, -6, stalk.mirrorLen + 6, 12, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Reflective crystal mirror face
+      const prismGrad = ctx.createLinearGradient(-half, -4, half, 4);
+      prismGrad.addColorStop(0, "#4de6ff");
+      prismGrad.addColorStop(0.5, "#e6fbff");
+      prismGrad.addColorStop(1, "#ffbe66");
+      ctx.fillStyle = prismGrad;
+      ctx.fillRect(-half, -2.5, stalk.mirrorLen, 5);
+      ctx.restore();
+
+      // Center pivot pin
+      ctx.fillStyle = isSelected ? "#73ecff" : "#ffb347";
+      ctx.beginPath();
+      ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
   function drawPlayingHint(width, height) {
     if (state.mode !== GAME_STATES.PLAYING) return;
     ctx.save();
     ctx.textAlign = "center";
-    ctx.fillStyle = "rgba(245, 230, 216, 0.72)";
-    ctx.font = `400 ${Math.round(Math.min(width, height) * 0.03)}px "Segoe UI", sans-serif`;
+    ctx.fillStyle = "rgba(245, 230, 216, 0.78)";
+    ctx.font = `400 ${Math.round(Math.min(width, height) * 0.026)}px "Segoe UI", sans-serif`;
     ctx.fillText(
-      `Level ${state.selectedLevel.id}: ${state.selectedLevel.name} — Press P or Esc to Pause`,
+      "Drag prism stalks or press Q/E (←/→) to rotate • 1/2/3 or Tab to switch • P/Esc to Pause",
       width * 0.5,
-      height * 0.9
+      height * 0.94
     );
     ctx.restore();
   }
@@ -636,6 +887,8 @@
     drawSmokeAndSteam(width, height);
     drawBasaltWalls(width, height);
     drawLavaRiver(width, height);
+    drawLightBeam(width, height);
+    drawPrismStalks(width, height);
     drawEmbers(width, height);
     drawPeriscopeReticle(width, height);
     drawPlayingHint(width, height);
