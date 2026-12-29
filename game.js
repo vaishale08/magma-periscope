@@ -1,39 +1,89 @@
 /**
- * Magma Periscope - Phase 1: Project Setup & Initialization
- * Configures the HTML5 2D canvas, DPR scaling, input state,
- * fixed-clamped delta-time loop, and initial game state.
+ * Magma Periscope - Phase 2: Volcanic Main Menu
+ * Adds functional Play, Level Selection, Instructions, Sound toggle (Web Audio),
+ * and Restart buttons alongside the responsive 2D canvas loop.
  */
 
 (function () {
   "use strict";
 
+  const LEVELS = [
+    {
+      id: 1,
+      name: "Magma Trench",
+      speedMultiplier: 1,
+      horizonColor: "#4d1706",
+      glowColor: "rgba(255, 115, 29, 0.35)",
+    },
+    {
+      id: 2,
+      name: "Obsidian Ridge",
+      speedMultiplier: 1.5,
+      horizonColor: "#5e1c08",
+      glowColor: "rgba(255, 90, 18, 0.42)",
+    },
+    {
+      id: 3,
+      name: "Caldera Core",
+      speedMultiplier: 2,
+      horizonColor: "#781d06",
+      glowColor: "rgba(255, 59, 0, 0.52)",
+    },
+  ];
+
   const GAME_CONFIG = {
     logicalWidth: 960,
     logicalHeight: 540,
-    maxDeltaTime: 0.05, // Clamp dt to prevent huge jumps when tab is unfocused
-    titleText: "MAGMA PERISCOPE",
-    subtitleText: "Press Enter or Click to Begin",
+    maxDeltaTime: 0.05,
+    baseDepthRate: 4,
   };
 
   const GAME_STATES = {
     TITLE: "TITLE",
+    LEVEL_SELECT: "LEVEL_SELECT",
+    INSTRUCTIONS: "INSTRUCTIONS",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
   };
 
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas ? canvas.getContext("2d") : null;
-  const hudStateEl = document.getElementById("hud-state");
-  const hudDepthEl = document.getElementById("hud-depth");
-  const hudFpsEl = document.getElementById("hud-fps");
 
   if (!canvas || !ctx) {
     console.error("Magma Periscope: Could not initialize 2D canvas context.");
     return;
   }
 
+  // DOM references
+  const hudStateEl = document.getElementById("hud-state");
+  const hudLevelEl = document.getElementById("hud-level");
+  const hudDepthEl = document.getElementById("hud-depth");
+  const hudFpsEl = document.getElementById("hud-fps");
+  const menuSelectedLevelEl = document.getElementById("menu-selected-level");
+
+  const mainMenuEl = document.getElementById("main-menu");
+  const levelMenuEl = document.getElementById("level-menu");
+  const instructionsMenuEl = document.getElementById("instructions-menu");
+  const pauseMenuEl = document.getElementById("pause-menu");
+
+  const btnPlay = document.getElementById("btn-play");
+  const btnLevels = document.getElementById("btn-levels");
+  const btnInstructions = document.getElementById("btn-instructions");
+  const btnSound = document.getElementById("btn-sound");
+  const btnRestart = document.getElementById("btn-restart");
+  const btnLevelPlay = document.getElementById("btn-level-play");
+  const btnLevelBack = document.getElementById("btn-level-back");
+  const btnInstructionsBack = document.getElementById("btn-instructions-back");
+  const btnResume = document.getElementById("btn-resume");
+  const btnPauseRestart = document.getElementById("btn-pause-restart");
+  const btnPauseSound = document.getElementById("btn-pause-sound");
+  const btnPauseMenu = document.getElementById("btn-pause-menu");
+  const levelCards = Array.from(document.querySelectorAll(".level-card"));
+
   const state = {
     mode: GAME_STATES.TITLE,
+    selectedLevel: LEVELS[0],
+    soundEnabled: true,
     elapsed: 0,
     depth: 0,
     fps: 0,
@@ -41,6 +91,7 @@
     frameCount: 0,
     lastTimestamp: 0,
     rafId: null,
+    audioCtx: null,
     viewport: {
       width: GAME_CONFIG.logicalWidth,
       height: GAME_CONFIG.logicalHeight,
@@ -50,7 +101,46 @@
       keys: new Set(),
       pointer: { x: GAME_CONFIG.logicalWidth / 2, y: GAME_CONFIG.logicalHeight / 2, down: false },
     },
+    embers: Array.from({ length: 28 }, (_, i) => ({
+      x: (i * 0.037) % 1,
+      y: (i * 0.13) % 1,
+      speed: 0.04 + (i % 5) * 0.015,
+      size: 1.5 + (i % 3) * 1.2,
+    })),
   };
+
+  function ensureAudioContext() {
+    if (!state.soundEnabled) return null;
+    if (!state.audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        state.audioCtx = new AudioCtx();
+      }
+    }
+    if (state.audioCtx && state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+    return state.audioCtx;
+  }
+
+  function playTone(frequency, duration, type = "triangle", volume = 0.08) {
+    if (!state.soundEnabled) return;
+    const audioCtx = ensureAudioContext();
+    if (!audioCtx) return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, now);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
 
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -70,33 +160,121 @@
 
   function updateHud() {
     if (hudStateEl) hudStateEl.textContent = state.mode;
+    if (hudLevelEl) hudLevelEl.textContent = `${state.selectedLevel.id} - ${state.selectedLevel.name}`;
     if (hudDepthEl) hudDepthEl.textContent = `${Math.floor(state.depth)}m`;
     if (hudFpsEl) hudFpsEl.textContent = String(state.fps);
+    if (menuSelectedLevelEl) {
+      menuSelectedLevelEl.textContent = `Selected: Level ${state.selectedLevel.id} — ${state.selectedLevel.name}`;
+    }
   }
 
-  function startOrToggleGame() {
-    if (state.mode === GAME_STATES.TITLE) {
-      state.mode = GAME_STATES.PLAYING;
-    } else if (state.mode === GAME_STATES.PLAYING) {
-      state.mode = GAME_STATES.PAUSED;
-    } else if (state.mode === GAME_STATES.PAUSED) {
-      state.mode = GAME_STATES.PLAYING;
+  function updateSoundButtons() {
+    const label = state.soundEnabled ? "Sound: ON" : "Sound: OFF";
+    [btnSound, btnPauseSound].forEach((btn) => {
+      if (!btn) return;
+      btn.textContent = label;
+      btn.setAttribute("aria-pressed", String(state.soundEnabled));
+    });
+  }
+
+  function setScreen(nextMode) {
+    state.mode = nextMode;
+    mainMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.TITLE);
+    levelMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.LEVEL_SELECT);
+    instructionsMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.INSTRUCTIONS);
+    pauseMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.PAUSED);
+    updateHud();
+  }
+
+  function startGame() {
+    playTone(320, 0.14, "sawtooth", 0.06);
+    setScreen(GAME_STATES.PLAYING);
+  }
+
+  function restartGame() {
+    state.depth = 0;
+    state.elapsed = 0;
+    playTone(220, 0.18, "triangle", 0.08);
+    setScreen(GAME_STATES.PLAYING);
+  }
+
+  function toggleSound() {
+    state.soundEnabled = !state.soundEnabled;
+    updateSoundButtons();
+    if (state.soundEnabled) {
+      playTone(520, 0.09, "sine", 0.07);
     }
+  }
+
+  function selectLevel(levelId) {
+    const match = LEVELS.find((lvl) => lvl.id === levelId);
+    if (!match) return;
+    state.selectedLevel = match;
+    levelCards.forEach((card) => {
+      card.classList.toggle("selected", Number(card.dataset.level) === levelId);
+    });
+    playTone(400 + levelId * 60, 0.08, "triangle", 0.06);
     updateHud();
   }
 
   function bindEvents() {
     window.addEventListener("resize", resizeCanvas);
 
+    btnPlay?.addEventListener("click", startGame);
+    btnLevels?.addEventListener("click", () => {
+      playTone(420, 0.08, "triangle", 0.06);
+      setScreen(GAME_STATES.LEVEL_SELECT);
+    });
+    btnInstructions?.addEventListener("click", () => {
+      playTone(380, 0.08, "triangle", 0.06);
+      setScreen(GAME_STATES.INSTRUCTIONS);
+    });
+    btnSound?.addEventListener("click", toggleSound);
+    btnRestart?.addEventListener("click", restartGame);
+
+    btnLevelPlay?.addEventListener("click", () => {
+      state.depth = 0;
+      startGame();
+    });
+    btnLevelBack?.addEventListener("click", () => {
+      playTone(280, 0.07, "triangle", 0.05);
+      setScreen(GAME_STATES.TITLE);
+    });
+    btnInstructionsBack?.addEventListener("click", () => {
+      playTone(280, 0.07, "triangle", 0.05);
+      setScreen(GAME_STATES.TITLE);
+    });
+
+    btnResume?.addEventListener("click", () => {
+      playTone(460, 0.08, "triangle", 0.06);
+      setScreen(GAME_STATES.PLAYING);
+    });
+    btnPauseRestart?.addEventListener("click", restartGame);
+    btnPauseSound?.addEventListener("click", toggleSound);
+    btnPauseMenu?.addEventListener("click", () => {
+      playTone(240, 0.08, "triangle", 0.06);
+      setScreen(GAME_STATES.TITLE);
+    });
+
+    levelCards.forEach((card) => {
+      card.addEventListener("click", () => selectLevel(Number(card.dataset.level)));
+    });
+
     window.addEventListener("keydown", (event) => {
       state.input.keys.add(event.code);
 
       if (event.code === "Enter" && state.mode === GAME_STATES.TITLE) {
         event.preventDefault();
-        startOrToggleGame();
+        startGame();
       } else if (event.code === "KeyP" || event.code === "Escape") {
-        if (state.mode !== GAME_STATES.TITLE) {
-          startOrToggleGame();
+        if (state.mode === GAME_STATES.PLAYING) {
+          playTone(260, 0.08, "triangle", 0.05);
+          setScreen(GAME_STATES.PAUSED);
+        } else if (state.mode === GAME_STATES.PAUSED) {
+          playTone(460, 0.08, "triangle", 0.05);
+          setScreen(GAME_STATES.PLAYING);
+        } else if (state.mode === GAME_STATES.LEVEL_SELECT || state.mode === GAME_STATES.INSTRUCTIONS) {
+          setScreen(GAME_STATES.TITLE);
         }
       }
     });
@@ -113,9 +291,7 @@
 
     canvas.addEventListener("pointerdown", () => {
       state.input.pointer.down = true;
-      if (state.mode === GAME_STATES.TITLE) {
-        startOrToggleGame();
-      }
+      ensureAudioContext();
     });
 
     window.addEventListener("pointerup", () => {
@@ -126,9 +302,16 @@
   function update(dt) {
     state.elapsed += dt;
 
+    // Animate rising volcanic embers across all screens
+    for (const ember of state.embers) {
+      ember.y -= ember.speed * state.selectedLevel.speedMultiplier * dt;
+      if (ember.y < -0.05) {
+        ember.y = 1.05;
+      }
+    }
+
     if (state.mode === GAME_STATES.PLAYING) {
-      // Placeholder depth drift to verify the update loop is active.
-      state.depth += dt * 4;
+      state.depth += dt * GAME_CONFIG.baseDepthRate * state.selectedLevel.speedMultiplier;
     }
 
     state.fpsTimer += dt;
@@ -147,11 +330,10 @@
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, "#120806");
     bgGrad.addColorStop(0.65, "#260f08");
-    bgGrad.addColorStop(1, "#4d1706");
+    bgGrad.addColorStop(1, state.selectedLevel.horizonColor);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle magma horizon glow
     const glowRadius = Math.max(width, height) * (0.45 + pulse * 0.04);
     const glow = ctx.createRadialGradient(
       width * 0.5,
@@ -161,17 +343,31 @@
       height * 0.92,
       glowRadius
     );
-    glow.addColorStop(0, "rgba(255, 115, 29, 0.35)");
+    glow.addColorStop(0, state.selectedLevel.glowColor);
     glow.addColorStop(0.5, "rgba(255, 59, 0, 0.14)");
     glow.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
   }
 
+  function drawEmbers(width, height) {
+    ctx.save();
+    for (const ember of state.embers) {
+      const sway = Math.sin(state.elapsed * 2 + ember.x * 20) * 6;
+      const x = ember.x * width + sway;
+      const y = ember.y * height;
+      ctx.fillStyle = "rgba(255, 160, 64, 0.65)";
+      ctx.beginPath();
+      ctx.arc(x, y, ember.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawPeriscopeReticle(width, height) {
-    const cx = width * 0.5;
-    const cy = height * 0.5;
-    const radius = Math.min(width, height) * 0.38;
+    const cx = state.mode === GAME_STATES.PLAYING ? state.input.pointer.x : width * 0.5;
+    const cy = state.mode === GAME_STATES.PLAYING ? state.input.pointer.y : height * 0.5;
+    const radius = state.mode === GAME_STATES.PLAYING ? 44 : Math.min(width, height) * 0.38;
 
     ctx.save();
     ctx.strokeStyle = "rgba(255, 179, 71, 0.38)";
@@ -180,52 +376,32 @@
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Crosshair lines
     ctx.strokeStyle = "rgba(255, 179, 71, 0.25)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(cx - radius - 18, cy);
-    ctx.lineTo(cx - 18, cy);
-    ctx.moveTo(cx + 18, cy);
-    ctx.lineTo(cx + radius + 18, cy);
-    ctx.moveTo(cx, cy - radius - 18);
-    ctx.lineTo(cx, cy - 18);
-    ctx.moveTo(cx, cy + 18);
-    ctx.lineTo(cx, cy + radius + 18);
+    ctx.moveTo(cx - radius - 14, cy);
+    ctx.lineTo(cx - 12, cy);
+    ctx.moveTo(cx + 12, cy);
+    ctx.lineTo(cx + radius + 14, cy);
+    ctx.moveTo(cx, cy - radius - 14);
+    ctx.lineTo(cx, cy - 12);
+    ctx.moveTo(cx, cy + 12);
+    ctx.lineTo(cx, cy + radius + 14);
     ctx.stroke();
     ctx.restore();
   }
 
-  function drawOverlayText(width, height) {
+  function drawPlayingHint(width, height) {
+    if (state.mode !== GAME_STATES.PLAYING) return;
     ctx.save();
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-
-    if (state.mode === GAME_STATES.TITLE) {
-      ctx.fillStyle = "#ffb347";
-      ctx.font = `700 ${Math.round(Math.min(width, height) * 0.085)}px "Segoe UI", sans-serif`;
-      ctx.fillText(GAME_CONFIG.titleText, width * 0.5, height * 0.46);
-
-      ctx.fillStyle = "rgba(245, 230, 216, 0.85)";
-      ctx.font = `400 ${Math.round(Math.min(width, height) * 0.036)}px "Segoe UI", sans-serif`;
-      ctx.fillText(GAME_CONFIG.subtitleText, width * 0.5, height * 0.56);
-    } else if (state.mode === GAME_STATES.PAUSED) {
-      ctx.fillStyle = "rgba(13, 7, 6, 0.55)";
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.fillStyle = "#ffb347";
-      ctx.font = `700 ${Math.round(Math.min(width, height) * 0.07)}px "Segoe UI", sans-serif`;
-      ctx.fillText("PAUSED", width * 0.5, height * 0.48);
-
-      ctx.fillStyle = "rgba(245, 230, 216, 0.8)";
-      ctx.font = `400 ${Math.round(Math.min(width, height) * 0.032)}px "Segoe UI", sans-serif`;
-      ctx.fillText("Press P or Esc to Resume", width * 0.5, height * 0.56);
-    } else {
-      ctx.fillStyle = "rgba(245, 230, 216, 0.65)";
-      ctx.font = `400 ${Math.round(Math.min(width, height) * 0.03)}px "Segoe UI", sans-serif`;
-      ctx.fillText("Phase 1 Canvas Ready — Press P or Esc to Pause", width * 0.5, height * 0.88);
-    }
-
+    ctx.fillStyle = "rgba(245, 230, 216, 0.72)";
+    ctx.font = `400 ${Math.round(Math.min(width, height) * 0.03)}px "Segoe UI", sans-serif`;
+    ctx.fillText(
+      `Level ${state.selectedLevel.id}: ${state.selectedLevel.name} — Press P or Esc to Pause`,
+      width * 0.5,
+      height * 0.9
+    );
     ctx.restore();
   }
 
@@ -234,8 +410,9 @@
     ctx.clearRect(0, 0, width, height);
 
     drawBackground(width, height);
+    drawEmbers(width, height);
     drawPeriscopeReticle(width, height);
-    drawOverlayText(width, height);
+    drawPlayingHint(width, height);
   }
 
   function gameLoop(timestamp) {
@@ -255,8 +432,9 @@
 
   function init() {
     resizeCanvas();
+    updateSoundButtons();
+    setScreen(GAME_STATES.TITLE);
     bindEvents();
-    updateHud();
     state.rafId = window.requestAnimationFrame(gameLoop);
   }
 
