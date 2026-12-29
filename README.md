@@ -68,6 +68,11 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Dual-target locking and timed sequences (60s in Level 2, 45s in Level 3).
 - Incorrect alignment penalty in Level 3: misaligned beams accelerate timer drain and display a `MISALIGNED!` warning.
 
+### Phase 14: Advanced AI & Moving Hazards
+- Complex sinusoidal weaving sentry patrols on Levels 2 & 3.
+- Dynamic detection cones that widen during `ALERT` state.
+- Moving molten slag orb hazards bouncing across Levels 2 & 3 with knockback and heat damage.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.

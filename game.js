@@ -190,6 +190,11 @@
     // Phase 13: Advanced puzzle timer & penalty state
     levelTimer: 0,
     penaltyFlash: 0,
+    // Phase 14: Moving magma orb hazards
+    movingHazards: [
+      { x: 0.35, y: 0.35, vx: 0.08, vy: 0.05, r: 10 },
+      { x: 0.68, y: 0.58, vx: -0.09, vy: 0.06, r: 11 },
+    ],
   };
 
   function ensureAudioContext() {
@@ -679,7 +684,9 @@
       const baseY = s.ny * height;
 
       s.x += s.dir * s.speed * (s.state === "ALERT" ? 1.45 : 1) * speedMult * dt;
-      s.y = baseY + Math.sin(s.bobPhase) * 6;
+      // Phase 14: Complex sinusoidal vertical weaving patrol on Levels 2 & 3
+      const weaveAmp = state.selectedLevel.id === 1 ? 6 : 16;
+      s.y = baseY + Math.sin(s.bobPhase) * weaveAmp;
       if (s.x <= minX) {
         s.x = minX;
         s.dir = 1;
@@ -688,7 +695,7 @@
         s.dir = -1;
       }
 
-      // Check if player is inside sentry's directional detection cone
+      // Dynamic detection cone (widens slightly during ALERT)
       const dx = p.x - s.x;
       const dy = p.y - s.y;
       const dist = Math.hypot(dx, dy);
@@ -698,7 +705,8 @@
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      const inCone = dist < s.viewRange && Math.abs(diff) < s.viewFov;
+      const dynamicFov = s.state === "ALERT" ? s.viewFov * 1.18 : s.viewFov;
+      const inCone = dist < s.viewRange && Math.abs(diff) < dynamicFov;
       const directCatch = dist < p.radius + 16;
 
       if (directCatch) {
@@ -833,6 +841,36 @@
     }
   }
 
+  function updateMovingHazards(dt) {
+    if (state.selectedLevel.id === 1) return;
+    const { width, height } = state.viewport;
+    const p = state.player;
+    const speedMult = state.selectedLevel.speedMultiplier;
+
+    for (const h of state.movingHazards) {
+      h.x += h.vx * speedMult * dt;
+      h.y += h.vy * speedMult * dt;
+      if (h.x < 0.16 || h.x > 0.88) h.vx = -h.vx;
+      if (h.y < 0.22 || h.y > 0.78) h.vy = -h.vy;
+
+      const hx = h.x * width;
+      const hy = h.y * height;
+      const d = Math.hypot(p.x - hx, p.y - hy);
+      if (d < p.radius + h.r) {
+        p.heatFlash = 0.35;
+        state.playerHeat = Math.min(1, state.playerHeat + dt * 1.8);
+        const pushX = d > 0.01 ? (p.x - hx) / d : 1;
+        const pushY = d > 0.01 ? (p.y - hy) / d : 0;
+        p.vx += pushX * 140;
+        p.vy += pushY * 140;
+        if (state.playerHeat >= 1) {
+          triggerGameOver("Struck by a molten slag orb!");
+          return;
+        }
+      }
+    }
+  }
+
   function update(dt) {
     state.elapsed += dt;
 
@@ -845,6 +883,7 @@
       updatePlayer(dt);
       updateSentries(dt);
       updateVents(dt);
+      updateMovingHazards(dt);
       updatePuzzleTarget(dt);
 
       // Keyboard rotation for the selected prism stalk (Q/E)
@@ -1855,6 +1894,29 @@
     ctx.restore();
   }
 
+  function drawMovingHazards(width, height) {
+    if (state.selectedLevel.id === 1 || state.mode !== GAME_STATES.PLAYING) return;
+    ctx.save();
+    for (const h of state.movingHazards) {
+      const x = h.x * width;
+      const y = h.y * height;
+      const halo = ctx.createRadialGradient(x, y, 2, x, y, h.r * 2.2);
+      halo.addColorStop(0, "rgba(255, 190, 60, 0.95)");
+      halo.addColorStop(0.5, "rgba(255, 70, 15, 0.5)");
+      halo.addColorStop(1, "rgba(255, 40, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(x, y, h.r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffe066";
+      ctx.beginPath();
+      ctx.arc(x, y, h.r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = state.viewport;
     ctx.clearRect(0, 0, width, height);
@@ -1871,6 +1933,7 @@
     drawPuzzleTarget(width, height);
     drawPrismStalks(width, height);
     drawSentries();
+    drawMovingHazards(width, height);
     drawPlayer();
     drawRestrictedVisibility(width, height);
     drawEmbers(width, height);
