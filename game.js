@@ -201,6 +201,12 @@
       { x: 0.35, y: 0.35, vx: 0.08, vy: 0.05, r: 10 },
       { x: 0.68, y: 0.58, vx: -0.09, vy: 0.06, r: 11 },
     ],
+    // Phase 17: Dynamic FX particles & ambient audio state
+    particles: [],
+    ambientGain: null,
+    screenShake: 0,
+    lastVentStates: {},
+    lastSentryStates: {},
   };
 
   function ensureAudioContext() {
@@ -234,6 +240,89 @@
     gain.connect(audioCtx.destination);
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  function playNoiseBurst(duration = 0.22, filterFreq = 900, volume = 0.04) {
+    if (!state.soundEnabled) return;
+    const audioCtx = ensureAudioContext();
+    if (!audioCtx) return;
+
+    const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = filterFreq;
+    filter.Q.value = 1.2;
+
+    const gain = audioCtx.createGain();
+    const now = audioCtx.currentTime;
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start(now);
+    noise.stop(now + duration);
+  }
+
+  function spawnParticles(x, y, color, count = 10, speed = 95, life = 0.55) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = speed * (0.4 + Math.random() * 0.8);
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life,
+        maxLife: life,
+        size: 2 + Math.random() * 3,
+        color,
+      });
+    }
+    if (state.particles.length > 180) {
+      state.particles.splice(0, state.particles.length - 180);
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.96;
+      pt.vy *= 0.96;
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        state.particles.splice(i, 1);
+      }
+    }
+    if (state.screenShake > 0) {
+      state.screenShake = Math.max(0, state.screenShake - dt * 14);
+    }
+  }
+
+  function drawParticles() {
+    if (!state.particles.length) return;
+    ctx.save();
+    for (const pt of state.particles) {
+      const alpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * alpha + 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function resizeCanvas() {
@@ -1007,6 +1096,33 @@
       if (p.x < -0.05) p.x = 1.05;
       if (p.x > 1.05) p.x = -0.05;
     }
+
+    // Trigger event-driven audio & particles on vent/sentry transitions
+    if (state.mode === GAME_STATES.PLAYING) {
+      for (const v of state.vents) {
+        const prev = state.lastVentStates[v.id];
+        if (prev !== v.state) {
+          state.lastVentStates[v.id] = v.state;
+          if (v.state === "ERUPTING") {
+            playNoiseBurst(0.28, 700, 0.045);
+            spawnParticles(v.nx * state.viewport.width, state.viewport.height * 0.85, "#ffae42", 14, 120, 0.65);
+            state.screenShake = Math.max(state.screenShake, 3.5);
+          }
+        }
+      }
+      for (const s of state.sentries) {
+        const prev = state.lastSentryStates[s.id];
+        if (prev !== s.state) {
+          state.lastSentryStates[s.id] = s.state;
+          if (s.state === "ALERT") {
+            playTone(680, 0.12, "square", 0.045);
+            spawnParticles(s.x, s.y, "#ff4e3b", 10, 80, 0.45);
+          }
+        }
+      }
+    }
+
+    updateParticles(dt);
 
     state.fpsTimer += dt;
     state.frameCount += 1;
@@ -2030,6 +2146,13 @@
     const { width, height } = state.viewport;
     ctx.clearRect(0, 0, width, height);
 
+    ctx.save();
+    if (state.screenShake > 0.1) {
+      const sx = (Math.random() - 0.5) * state.screenShake * 2;
+      const sy = (Math.random() - 0.5) * state.screenShake * 2;
+      ctx.translate(sx, sy);
+    }
+
     drawBackground(width, height);
     drawDistantTunnel(width, height);
     drawSmokeAndSteam(width, height);
@@ -2044,11 +2167,14 @@
     drawSentries();
     drawMovingHazards(width, height);
     drawPlayer();
+    drawParticles();
     drawRestrictedVisibility(width, height);
     drawEmbers(width, height);
     drawPeriscopeReticle(width, height);
     drawTutorialOverlay(width);
     drawPlayingHint(width, height);
+
+    ctx.restore();
   }
 
   function gameLoop(timestamp) {

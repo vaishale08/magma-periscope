@@ -82,6 +82,10 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Top bar displays **Level**, **Objective**, **Target Status** (`locked/total`), **Timer**, and **FPS**.
 - Bottom telemetry bar (visible during gameplay/pause) displays live **Prism Angles**, color-coded **Hazard Warnings** (`CLEAR`, `VENT WARNING`, `VENT ERUPTING`, `SENTRY ALERT`, `MISALIGNED`), and **Player Suit Heat Status** bar.
 
+### Phase 17: Audio & Effects
+- Web Audio API synthesized sound effects for vent eruptions (filtered noise hiss), sentry alert chirps, prism interactions, beam chimes, victory fanfare, and failure alarm.
+- Dynamic particle burst system (`spawnParticles`, `updateParticles`, `drawParticles`) for erupting vents and sentry alerts, paired with subtle screen shake.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.
