@@ -491,12 +491,11 @@
     if (lvl === 1) {
       // Phase 10: Beginner-friendly Tutorial Level (1 prism, 1 target, 1 slow sentry, 1 vent)
       state.prismStalks = [
-        { id: 1, nx: 0.44, ny: 0.42, baseY: 0.88, mirrorLen: 64, angle: Math.PI * 0.20 },
+        { id: 1, nx: 0.44, ny: 0.42, baseY: 0.88, mirrorLen: 72, angle: Math.PI * 0.28 },
       ];
       state.selectedStalkIndex = 0;
-      state.corridorWalls = [
-        { x1n: 0.44, y1n: 0.36, x2n: 0.44, y2n: 0.60 },
-      ];
+      // Clear corridor wall out of P1's beam path so the emitter reaches P1 and reflects cleanly to Target 1
+      state.corridorWalls = [];
       state.sentries = [
         { id: 1, x: 0.66 * width, y: 0.68 * height, minXn: 0.54, maxXn: 0.78, ny: 0.68, dir: 1, speed: 44, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 120, viewFov: 0.36 },
       ];
@@ -1124,14 +1123,14 @@
       updateMovingHazards(dt);
       updatePuzzleTarget(dt);
 
-      // Keyboard rotation for the selected prism stalk (Q/E)
+      // Keyboard rotation for the selected prism stalk (Q/E or ArrowLeft/ArrowRight)
       const stalk = state.prismStalks[state.selectedStalkIndex];
       if (stalk) {
         const rotateSpeed = 1.65;
-        if (state.input.keys.has("KeyQ")) {
+        if (state.input.keys.has("KeyQ") || state.input.keys.has("ArrowLeft")) {
           stalk.angle -= rotateSpeed * dt;
         }
-        if (state.input.keys.has("KeyE")) {
+        if (state.input.keys.has("KeyE") || state.input.keys.has("ArrowRight")) {
           stalk.angle += rotateSpeed * dt;
         }
       }
