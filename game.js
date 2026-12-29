@@ -187,6 +187,9 @@
     targets: [
       { id: 1, nx: 0.86, ny: 0.62, radius: 22, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
     ],
+    // Phase 13: Advanced puzzle timer & penalty state
+    levelTimer: 0,
+    penaltyFlash: 0,
   };
 
   function ensureAudioContext() {
@@ -294,6 +297,7 @@
       state.targets = [
         { id: 1, nx: 0.86, ny: 0.62, radius: 22, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
       ];
+      state.levelTimer = 0; // No timer pressure in Tutorial Level 1
     } else if (lvl === 2) {
       // Phase 12: Challenging Level 2 (2 targets, 3 prisms, split corridors, 2 sentries)
       state.prismStalks = [
@@ -320,8 +324,9 @@
         { id: 1, nx: 0.90, ny: 0.29, radius: 21, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
         { id: 2, nx: 0.90, ny: 0.68, radius: 21, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
       ];
+      state.levelTimer = 60;
     } else {
-      // Level 3: Caldera Core
+      // Level 3: Caldera Core (Dual beam paths, timed sequence, alignment penalties)
       state.prismStalks = [
         { id: 1, nx: 0.30, ny: 0.42, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.24 },
         { id: 2, nx: 0.56, ny: 0.62, baseY: 0.88, mirrorLen: 54, angle: -Math.PI * 0.22 },
@@ -345,7 +350,9 @@
         { id: 1, nx: 0.92, ny: 0.28, radius: 20, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
         { id: 2, nx: 0.92, ny: 0.70, radius: 20, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
       ];
+      state.levelTimer = 45;
     }
+    state.penaltyFlash = 0;
   }
 
   function triggerLevelComplete() {
@@ -772,6 +779,7 @@
     const { width, height } = state.viewport;
     const { points } = traceLightBeam(width, height);
     let allLocked = state.targets.length > 0;
+    let anyHit = false;
 
     for (const t of state.targets) {
       if (t.locked) continue;
@@ -790,6 +798,7 @@
 
       t.beamHit = hit;
       if (hit) {
+        anyHit = true;
         t.charge = Math.min(1, t.charge + dt * 0.68);
         t.chimeTimer += dt;
         if (t.chimeTimer >= 0.24) {
@@ -804,6 +813,18 @@
       } else {
         t.charge = Math.max(0, t.charge - dt * 0.3);
         t.chimeTimer = 0;
+      }
+    }
+
+    // Phase 13: Timed sequence & incorrect alignment penalty for Levels 2 & 3
+    if (state.levelTimer > 0 && state.selectedLevel.id >= 2) {
+      const penaltyRate = !anyHit && state.selectedLevel.id === 3 ? 1.25 : 1.0;
+      state.levelTimer = Math.max(0, state.levelTimer - dt * penaltyRate);
+      state.penaltyFlash = !anyHit && state.selectedLevel.id === 3 ? Math.min(1, state.penaltyFlash + dt * 2) : Math.max(0, state.penaltyFlash - dt * 3);
+
+      if (state.levelTimer <= 0) {
+        triggerGameOver("Chamber pressure critical — timer expired before alignment!");
+        return;
       }
     }
 

@@ -63,6 +63,11 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Challenging split-corridor cavern with **2 targets** (`TARGET 1` & `TARGET 2`), **3 rotatable prisms**, horizontal basalt corridor dividers, **2 patrolling sentries**, and **3 volcanic vents**.
 - Targets lock in green once charged to 100%; locking both completes the level.
 
+### Phase 13: Advanced Puzzles
+- Live `TARGETS: X / Y` and countdown timer pill for Levels 2 and 3.
+- Dual-target locking and timed sequences (60s in Level 2, 45s in Level 3).
+- Incorrect alignment penalty in Level 3: misaligned beams accelerate timer drain and display a `MISALIGNED!` warning.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.
