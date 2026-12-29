@@ -234,6 +234,10 @@
     state.viewport.dpr = dpr;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Keep player safely inside viewport bounds after resize
+    state.player.x = Math.max(state.player.radius + 8, Math.min(width - state.player.radius - 8, state.player.x));
+    state.player.y = Math.max(height * 0.17 + state.player.radius, Math.min(height * 0.87 - state.player.radius, state.player.y));
   }
 
   function updateHud() {
@@ -346,6 +350,13 @@
   }
 
   function startGame() {
+    configureTargetForLevel();
+    state.player.x = state.viewport.width * 0.15;
+    state.player.y = state.viewport.height * 0.5;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.heatFlash = 0;
+    state.playerHeat = 0;
     playTone(320, 0.14, "sawtooth", 0.06);
     setScreen(GAME_STATES.PLAYING);
   }
