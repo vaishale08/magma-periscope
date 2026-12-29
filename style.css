@@ -330,3 +330,30 @@ body {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* Mobile responsiveness */
+@media (max-width: 640px) {
+  .game-shell {
+    padding: 8px;
+  }
+
+  .hud-bar,
+  .hud-telemetry {
+    font-size: 10px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .volcanic-panel {
+    padding: 16px 14px;
+  }
+
+  .level-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .heat-track {
+    width: 40px;
+  }
+}
