@@ -58,7 +58,10 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 ### Phase 10: Level 1 (Tutorial)
 - Beginner-friendly **Magma Trench** tutorial with 1 wide prism stalk (`P1`), 1 target crystal, 1 slow sentry, and 1 gentle vent.
 - On-canvas step-by-step instruction banner that reacts live when the beam locks onto the target.
-- Levels 2 and 3 expand into the full 3-prism, 2-sentry, 3-vent challenge.
+
+### Phase 12: Level 2 (Obsidian Ridge)
+- Challenging split-corridor cavern with **2 targets** (`TARGET 1` & `TARGET 2`), **3 rotatable prisms**, horizontal basalt corridor dividers, **2 patrolling sentries**, and **3 volcanic vents**.
+- Targets lock in green once charged to 100%; locking both completes the level.
 
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.

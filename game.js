@@ -183,8 +183,10 @@
       { id: 3, nx: 0.84, width: 34, heightFactor: 0.58, cycle: 5.4, warnAt: 2.8, eruptAt: 3.9, phase: 4.0, state: "IDLE", steamOffset: 0 },
     ],
     playerHeat: 0,
-    // Phase 9: Puzzle target crystal & beam activation state
-    target: { nx: 0.92, ny: 0.56, radius: 22, charge: 0, beamHit: false, chimeTimer: 0 },
+    // Phase 9/12: Puzzle target crystals & beam activation state
+    targets: [
+      { id: 1, nx: 0.86, ny: 0.62, radius: 22, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
+    ],
   };
 
   function ensureAudioContext() {
@@ -280,38 +282,70 @@
         { id: 1, nx: 0.44, ny: 0.42, baseY: 0.88, mirrorLen: 64, angle: Math.PI * 0.20 },
       ];
       state.selectedStalkIndex = 0;
+      state.corridorWalls = [
+        { x1n: 0.44, y1n: 0.36, x2n: 0.44, y2n: 0.60 },
+      ];
       state.sentries = [
         { id: 1, x: 0.66 * width, y: 0.68 * height, minXn: 0.54, maxXn: 0.78, ny: 0.68, dir: 1, speed: 44, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 120, viewFov: 0.36 },
       ];
       state.vents = [
         { id: 1, nx: 0.26, width: 34, heightFactor: 0.46, cycle: 6.8, warnAt: 3.6, eruptAt: 5.2, phase: 0.0, state: "IDLE", steamOffset: 0 },
       ];
-      state.target.nx = 0.86;
-      state.target.ny = 0.62;
+      state.targets = [
+        { id: 1, nx: 0.86, ny: 0.62, radius: 22, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
+      ];
+    } else if (lvl === 2) {
+      // Phase 12: Challenging Level 2 (2 targets, 3 prisms, split corridors, 2 sentries)
+      state.prismStalks = [
+        { id: 1, nx: 0.28, ny: 0.42, baseY: 0.88, mirrorLen: 56, angle: Math.PI * 0.22 },
+        { id: 2, nx: 0.54, ny: 0.64, baseY: 0.88, mirrorLen: 56, angle: -Math.PI * 0.22 },
+        { id: 3, nx: 0.74, ny: 0.34, baseY: 0.88, mirrorLen: 56, angle: Math.PI * 0.16 },
+      ];
+      state.selectedStalkIndex = 0;
+      // Split corridor basalt dividers (upper & lower lanes)
+      state.corridorWalls = [
+        { x1n: 0.41, y1n: 0.48, x2n: 0.58, y2n: 0.48 },
+        { x1n: 0.64, y1n: 0.48, x2n: 0.82, y2n: 0.48 },
+      ];
+      state.sentries = [
+        { id: 1, x: 0.48 * width, y: 0.29 * height, minXn: 0.34, maxXn: 0.66, ny: 0.29, dir: 1, speed: 68, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 140, viewFov: 0.40 },
+        { id: 2, x: 0.74 * width, y: 0.68 * height, minXn: 0.52, maxXn: 0.84, ny: 0.68, dir: -1, speed: 74, alertLevel: 0, state: "PATROL", bobPhase: 1.7, viewRange: 140, viewFov: 0.40 },
+      ];
+      state.vents = [
+        { id: 1, nx: 0.22, width: 34, heightFactor: 0.56, cycle: 5.8, warnAt: 3.1, eruptAt: 4.3, phase: 0.0, state: "IDLE", steamOffset: 0 },
+        { id: 2, nx: 0.49, width: 36, heightFactor: 0.60, cycle: 6.0, warnAt: 3.2, eruptAt: 4.5, phase: 2.1, state: "IDLE", steamOffset: 0 },
+        { id: 3, nx: 0.80, width: 34, heightFactor: 0.56, cycle: 5.5, warnAt: 2.9, eruptAt: 4.0, phase: 3.9, state: "IDLE", steamOffset: 0 },
+      ];
+      state.targets = [
+        { id: 1, nx: 0.90, ny: 0.29, radius: 21, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
+        { id: 2, nx: 0.90, ny: 0.68, radius: 21, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
+      ];
     } else {
-      // Full challenge for Levels 2 & 3 (3 prisms, 2 sentries, 3 vents)
+      // Level 3: Caldera Core
       state.prismStalks = [
         { id: 1, nx: 0.30, ny: 0.42, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.24 },
         { id: 2, nx: 0.56, ny: 0.62, baseY: 0.88, mirrorLen: 54, angle: -Math.PI * 0.22 },
         { id: 3, nx: 0.78, ny: 0.34, baseY: 0.88, mirrorLen: 54, angle: Math.PI * 0.18 },
       ];
       state.selectedStalkIndex = 0;
+      state.corridorWalls = [
+        { x1n: 0.44, y1n: 0.36, x2n: 0.44, y2n: 0.60 },
+        { x1n: 0.67, y1n: 0.48, x2n: 0.67, y2n: 0.74 },
+      ];
       state.sentries = [
-        { id: 1, x: 0.52 * width, y: 0.30 * height, minXn: 0.32, maxXn: 0.60, ny: 0.30, dir: 1, speed: 68, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 145, viewFov: 0.42 },
-        { id: 2, x: 0.80 * width, y: 0.66 * height, minXn: 0.56, maxXn: 0.86, ny: 0.66, dir: -1, speed: 78, alertLevel: 0, state: "PATROL", bobPhase: 1.7, viewRange: 140, viewFov: 0.42 },
+        { id: 1, x: 0.52 * width, y: 0.30 * height, minXn: 0.32, maxXn: 0.60, ny: 0.30, dir: 1, speed: 74, alertLevel: 0, state: "PATROL", bobPhase: 0, viewRange: 145, viewFov: 0.42 },
+        { id: 2, x: 0.80 * width, y: 0.66 * height, minXn: 0.56, maxXn: 0.86, ny: 0.66, dir: -1, speed: 84, alertLevel: 0, state: "PATROL", bobPhase: 1.7, viewRange: 140, viewFov: 0.42 },
       ];
       state.vents = [
-        { id: 1, nx: 0.24, width: 34, heightFactor: 0.56, cycle: 5.8, warnAt: 3.1, eruptAt: 4.3, phase: 0.0, state: "IDLE", steamOffset: 0 },
-        { id: 2, nx: 0.50, width: 36, heightFactor: 0.64, cycle: 6.2, warnAt: 3.4, eruptAt: 4.6, phase: 2.2, state: "IDLE", steamOffset: 0 },
-        { id: 3, nx: 0.84, width: 34, heightFactor: 0.58, cycle: 5.4, warnAt: 2.8, eruptAt: 3.9, phase: 4.0, state: "IDLE", steamOffset: 0 },
+        { id: 1, nx: 0.24, width: 34, heightFactor: 0.56, cycle: 5.4, warnAt: 2.8, eruptAt: 4.0, phase: 0.0, state: "IDLE", steamOffset: 0 },
+        { id: 2, nx: 0.50, width: 36, heightFactor: 0.64, cycle: 5.8, warnAt: 3.0, eruptAt: 4.2, phase: 2.0, state: "IDLE", steamOffset: 0 },
+        { id: 3, nx: 0.84, width: 34, heightFactor: 0.58, cycle: 5.0, warnAt: 2.6, eruptAt: 3.7, phase: 3.6, state: "IDLE", steamOffset: 0 },
       ];
-      state.target.nx = 0.92;
-      state.target.ny = lvl === 2 ? 0.30 : 0.68;
+      state.targets = [
+        { id: 1, nx: 0.92, ny: 0.28, radius: 20, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
+        { id: 2, nx: 0.92, ny: 0.70, radius: 20, charge: 0, beamHit: false, locked: false, chimeTimer: 0 },
+      ];
     }
-
-    state.target.charge = 0;
-    state.target.beamHit = false;
-    state.target.chimeTimer = 0;
   }
 
   function triggerLevelComplete() {
@@ -736,34 +770,45 @@
 
   function updatePuzzleTarget(dt) {
     const { width, height } = state.viewport;
-    const t = state.target;
-    const tx = t.nx * width;
-    const ty = t.ny * height;
     const { points } = traceLightBeam(width, height);
+    let allLocked = state.targets.length > 0;
 
-    let hit = false;
-    for (let i = 0; i < points.length - 1; i++) {
-      const d = pointToSegmentDist(tx, ty, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y);
-      if (d <= t.radius + 6) {
-        hit = true;
-        break;
+    for (const t of state.targets) {
+      if (t.locked) continue;
+      allLocked = false;
+
+      const tx = t.nx * width;
+      const ty = t.ny * height;
+      let hit = false;
+      for (let i = 0; i < points.length - 1; i++) {
+        const d = pointToSegmentDist(tx, ty, points[i].x, points[i].y, points[i + 1].x, points[i + 1].y);
+        if (d <= t.radius + 6) {
+          hit = true;
+          break;
+        }
+      }
+
+      t.beamHit = hit;
+      if (hit) {
+        t.charge = Math.min(1, t.charge + dt * 0.68);
+        t.chimeTimer += dt;
+        if (t.chimeTimer >= 0.24) {
+          t.chimeTimer = 0;
+          playTone(440 + t.charge * 380, 0.09, "sine", 0.045);
+        }
+        if (t.charge >= 1) {
+          t.locked = true;
+          t.beamHit = true;
+          playTone(740, 0.16, "triangle", 0.08);
+        }
+      } else {
+        t.charge = Math.max(0, t.charge - dt * 0.3);
+        t.chimeTimer = 0;
       }
     }
 
-    t.beamHit = hit;
-    if (hit) {
-      t.charge = Math.min(1, t.charge + dt * 0.65);
-      t.chimeTimer += dt;
-      if (t.chimeTimer >= 0.25) {
-        t.chimeTimer = 0;
-        playTone(440 + t.charge * 380, 0.09, "sine", 0.045);
-      }
-      if (t.charge >= 1) {
-        triggerLevelComplete();
-      }
-    } else {
-      t.charge = Math.max(0, t.charge - dt * 0.35);
-      t.chimeTimer = 0;
+    if (allLocked && state.targets.every((t) => t.locked)) {
+      triggerLevelComplete();
     }
   }
 
@@ -1701,65 +1746,72 @@
   }
 
   function drawPuzzleTarget(width, height) {
-    const t = state.target;
-    const x = t.nx * width;
-    const y = t.ny * height;
-    const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * (t.beamHit ? 10 : 3.2));
-
     ctx.save();
-    // Activation halo
-    const haloRadius = t.radius + 18 + pulse * 8;
-    const halo = ctx.createRadialGradient(x, y, 4, x, y, haloRadius);
-    if (t.beamHit) {
-      halo.addColorStop(0, "rgba(130, 250, 255, 0.85)");
-      halo.addColorStop(0.5, "rgba(255, 220, 90, 0.4)");
-      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-    } else {
-      halo.addColorStop(0, "rgba(255, 190, 75, 0.35)");
-      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-    }
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(x, y, haloRadius, 0, Math.PI * 2);
-    ctx.fill();
+    for (const t of state.targets) {
+      const x = t.nx * width;
+      const y = t.ny * height;
+      const isLit = t.beamHit || t.locked;
+      const pulse = 0.5 + 0.5 * Math.sin(state.elapsed * (isLit ? 10 : 3.2));
 
-    // Brass receiver frame
-    ctx.strokeStyle = t.beamHit ? "#9ef2ff" : "#a66c3c";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x, y, t.radius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Inner diamond crystal
-    ctx.fillStyle = t.beamHit ? "#d6fcff" : "#ff9b3d";
-    ctx.beginPath();
-    ctx.moveTo(x, y - 13);
-    ctx.lineTo(x + 11, y);
-    ctx.lineTo(x, y + 13);
-    ctx.lineTo(x - 11, y);
-    ctx.closePath();
-    ctx.fill();
-
-    // Progress charge arc
-    if (t.charge > 0.01) {
-      ctx.strokeStyle = "#73ecff";
-      ctx.lineWidth = 4.5;
+      // Activation halo
+      const haloRadius = t.radius + 18 + pulse * 8;
+      const halo = ctx.createRadialGradient(x, y, 4, x, y, haloRadius);
+      if (t.locked) {
+        halo.addColorStop(0, "rgba(110, 255, 190, 0.85)");
+        halo.addColorStop(0.5, "rgba(70, 220, 160, 0.35)");
+        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else if (t.beamHit) {
+        halo.addColorStop(0, "rgba(130, 250, 255, 0.85)");
+        halo.addColorStop(0.5, "rgba(255, 220, 90, 0.4)");
+        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else {
+        halo.addColorStop(0, "rgba(255, 190, 75, 0.35)");
+        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      }
+      ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(x, y, t.radius + 6, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * t.charge);
-      ctx.stroke();
-    }
+      ctx.arc(x, y, haloRadius, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.fillStyle = t.beamHit ? "#d6fcff" : "rgba(245, 230, 216, 0.78)";
-    ctx.font = `600 10px "Segoe UI", sans-serif`;
-    ctx.textAlign = "center";
-    ctx.fillText(t.beamHit ? "CHARGING" : "TARGET", x, y + t.radius + 17);
+      // Brass receiver frame
+      ctx.strokeStyle = t.locked ? "#7dffbe" : t.beamHit ? "#9ef2ff" : "#a66c3c";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, y, t.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner diamond crystal
+      ctx.fillStyle = t.locked ? "#a8ffd4" : t.beamHit ? "#d6fcff" : "#ff9b3d";
+      ctx.beginPath();
+      ctx.moveTo(x, y - 13);
+      ctx.lineTo(x + 11, y);
+      ctx.lineTo(x, y + 13);
+      ctx.lineTo(x - 11, y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Progress charge arc
+      if (t.charge > 0.01) {
+        ctx.strokeStyle = t.locked ? "#7dffbe" : "#73ecff";
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(x, y, t.radius + 6, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * t.charge);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = t.locked ? "#a8ffd4" : t.beamHit ? "#d6fcff" : "rgba(245, 230, 216, 0.78)";
+      ctx.font = `600 10px "Segoe UI", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText(t.locked ? `T${t.id} LOCKED` : t.beamHit ? "CHARGING" : `TARGET ${t.id}`, x, y + t.radius + 17);
+    }
     ctx.restore();
   }
 
   function drawTutorialOverlay(width) {
     if (state.mode !== GAME_STATES.PLAYING || state.selectedLevel.id !== 1) return;
 
-    const tip = state.target.beamHit
+    const firstTarget = state.targets[0];
+    const tip = firstTarget && firstTarget.beamHit
       ? "Great! Hold the beam on the TARGET crystal until it charges to 100%!"
       : "Tutorial: 1) Move with WASD / Arrows   2) Drag P1 or press Q / E to aim the beam at TARGET";
 
