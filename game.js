@@ -207,6 +207,9 @@
     screenShake: 0,
     lastVentStates: {},
     lastSentryStates: {},
+    // Phase 18: Level progression tracking
+    unlockedLevel: 1,
+    completedLevels: new Set(),
   };
 
   function ensureAudioContext() {
@@ -429,7 +432,56 @@
     pauseMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.PAUSED);
     gameoverMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.GAME_OVER);
     completeMenuEl?.classList.toggle("hidden", nextMode !== GAME_STATES.LEVEL_COMPLETE);
+    if (nextMode === GAME_STATES.LEVEL_SELECT) {
+      updateLevelCards();
+    }
     updateHud();
+  }
+
+  function loadProgress() {
+    try {
+      const raw = window.localStorage.getItem("magma_periscope_progress");
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (typeof data.unlockedLevel === "number") {
+        state.unlockedLevel = Math.max(1, Math.min(LEVELS.length, data.unlockedLevel));
+      }
+      if (Array.isArray(data.completedLevels)) {
+        state.completedLevels = new Set(data.completedLevels);
+      }
+    } catch {
+      // Ignore storage errors in private/restricted browsers
+    }
+  }
+
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(
+        "magma_periscope_progress",
+        JSON.stringify({
+          unlockedLevel: state.unlockedLevel,
+          completedLevels: Array.from(state.completedLevels),
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function updateLevelCards() {
+    levelCards.forEach((card) => {
+      const lvlId = Number(card.dataset.level);
+      const locked = lvlId > state.unlockedLevel;
+      const cleared = state.completedLevels.has(lvlId);
+      card.disabled = locked;
+      card.style.opacity = locked ? "0.45" : "1";
+      card.classList.toggle("selected", lvlId === state.selectedLevel.id);
+
+      const numEl = card.querySelector(".level-num");
+      if (numEl) {
+        numEl.textContent = cleared ? `LVL ${lvlId} ✓` : locked ? `LVL ${lvlId} 🔒` : `LVL ${lvlId}`;
+      }
+    });
   }
 
   function configureTargetForLevel() {
@@ -514,6 +566,13 @@
 
   function triggerLevelComplete() {
     if (state.mode === GAME_STATES.LEVEL_COMPLETE) return;
+    state.completedLevels.add(state.selectedLevel.id);
+    if (state.selectedLevel.id >= state.unlockedLevel && state.selectedLevel.id < LEVELS.length) {
+      state.unlockedLevel = state.selectedLevel.id + 1;
+    }
+    saveProgress();
+    updateLevelCards();
+
     const nextExists = state.selectedLevel.id < LEVELS.length;
     if (btnNextLevel) {
       btnNextLevel.style.display = nextExists ? "" : "none";
@@ -584,12 +643,14 @@
   }
 
   function selectLevel(levelId) {
+    if (levelId > state.unlockedLevel) {
+      playTone(180, 0.08, "sawtooth", 0.05);
+      return;
+    }
     const match = LEVELS.find((lvl) => lvl.id === levelId);
     if (!match) return;
     state.selectedLevel = match;
-    levelCards.forEach((card) => {
-      card.classList.toggle("selected", Number(card.dataset.level) === levelId);
-    });
+    updateLevelCards();
     playTone(400 + levelId * 60, 0.08, "triangle", 0.06);
     updateHud();
   }
@@ -2193,8 +2254,10 @@
   }
 
   function init() {
+    loadProgress();
     resizeCanvas();
     configureTargetForLevel();
+    updateLevelCards();
     updateSoundButtons();
     setScreen(GAME_STATES.TITLE);
     bindEvents();

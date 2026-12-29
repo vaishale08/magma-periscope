@@ -86,6 +86,10 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Web Audio API synthesized sound effects for vent eruptions (filtered noise hiss), sentry alert chirps, prism interactions, beam chimes, victory fanfare, and failure alarm.
 - Dynamic particle burst system (`spawnParticles`, `updateParticles`, `drawParticles`) for erupting vents and sentry alerts, paired with subtle screen shake.
 
+### Phase 18: Game Progression
+- Persistent level progression (`localStorage`) tracking cleared chambers (`✓`) and sequential unlocking (`🔒` until prior level is cleared).
+- Full flow across Main Menu, Level Selection, Pause, Mission Failed (**Retry Level** / **Main Menu**), and Level Complete (**Next Level** / **Replay Level** / **Main Menu**).
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.
