@@ -77,6 +77,62 @@ body {
   font-weight: 600;
 }
 
+.hud-telemetry {
+  position: absolute;
+  bottom: 8px;
+  left: 14px;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: rgba(18, 9, 6, 0.72);
+  border: 1px solid rgba(122, 72, 41, 0.55);
+  pointer-events: none;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.hud-telemetry.hidden {
+  display: none;
+}
+
+.hazard-badge {
+  color: #7dffbe;
+  font-weight: 700;
+}
+
+.hazard-badge.warn {
+  color: #ffb84d;
+}
+
+.hazard-badge.danger {
+  color: #ff5c47;
+}
+
+.heat-track {
+  display: inline-block;
+  width: 58px;
+  height: 7px;
+  margin: 0 4px;
+  vertical-align: middle;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.heat-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #ffae36 0%, #ff3b2f 100%);
+  transition: width 0.08s linear;
+}
+
 .overlay-screen {
   position: absolute;
   inset: 0;

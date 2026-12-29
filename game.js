@@ -57,10 +57,16 @@
   }
 
   // DOM references
-  const hudStateEl = document.getElementById("hud-state");
   const hudLevelEl = document.getElementById("hud-level");
-  const hudDepthEl = document.getElementById("hud-depth");
+  const hudObjectiveEl = document.getElementById("hud-objective");
+  const hudTargetsEl = document.getElementById("hud-targets");
+  const hudTimerEl = document.getElementById("hud-timer");
   const hudFpsEl = document.getElementById("hud-fps");
+  const hudTelemetryEl = document.getElementById("hud-telemetry");
+  const hudPrismsEl = document.getElementById("hud-prisms");
+  const hudHazardEl = document.getElementById("hud-hazard");
+  const hudHeatFillEl = document.getElementById("hud-heat-fill");
+  const hudPlayerStatusEl = document.getElementById("hud-player-status");
   const menuSelectedLevelEl = document.getElementById("menu-selected-level");
 
   const mainMenuEl = document.getElementById("main-menu");
@@ -251,12 +257,69 @@
   }
 
   function updateHud() {
-    if (hudStateEl) hudStateEl.textContent = state.mode;
     if (hudLevelEl) hudLevelEl.textContent = `${state.selectedLevel.id} - ${state.selectedLevel.name}`;
-    if (hudDepthEl) hudDepthEl.textContent = `${Math.floor(state.depth)}m`;
     if (hudFpsEl) hudFpsEl.textContent = String(state.fps);
     if (menuSelectedLevelEl) {
       menuSelectedLevelEl.textContent = `Selected: Level ${state.selectedLevel.id} — ${state.selectedLevel.name}`;
+    }
+
+    const totalTargets = state.targets.length || 1;
+    const lockedTargets = state.targets.filter((t) => t.locked).length;
+    if (hudTargetsEl) hudTargetsEl.textContent = `${lockedTargets}/${totalTargets}`;
+
+    if (hudObjectiveEl) {
+      if (state.selectedLevel.id === 1) {
+        hudObjectiveEl.textContent = lockedTargets >= 1 ? "Complete!" : "Aim P1 at Target";
+      } else if (state.selectedLevel.id === 2) {
+        hudObjectiveEl.textContent = "Lock both targets";
+      } else {
+        hudObjectiveEl.textContent = "Lock both before time runs out";
+      }
+    }
+
+    if (hudTimerEl) {
+      hudTimerEl.textContent = state.selectedLevel.id === 1 ? "∞" : `${Math.ceil(state.levelTimer)}s`;
+    }
+
+    const showTelemetry = state.mode === GAME_STATES.PLAYING || state.mode === GAME_STATES.PAUSED;
+    hudTelemetryEl?.classList.toggle("hidden", !showTelemetry);
+
+    if (hudPrismsEl) {
+      hudPrismsEl.textContent = state.prismStalks
+        .map((s) => {
+          const deg = Math.round((((s.angle * 180) / Math.PI) % 360 + 360) % 360);
+          return `P${s.id} ${deg}°`;
+        })
+        .join("  ");
+    }
+
+    if (hudHazardEl) {
+      const sentryAlert = state.sentries.some((s) => s.state === "ALERT");
+      const ventErupt = state.vents.some((v) => v.state === "ERUPTING");
+      const ventWarn = state.vents.some((v) => v.state === "WARNING");
+
+      hudHazardEl.classList.remove("warn", "danger");
+      if (sentryAlert) {
+        hudHazardEl.textContent = "HAZARD: SENTRY ALERT";
+        hudHazardEl.classList.add("danger");
+      } else if (ventErupt) {
+        hudHazardEl.textContent = "HAZARD: VENT ERUPTING";
+        hudHazardEl.classList.add("danger");
+      } else if (state.penaltyFlash > 0.35 && state.selectedLevel.id === 3) {
+        hudHazardEl.textContent = "HAZARD: MISALIGNED";
+        hudHazardEl.classList.add("warn");
+      } else if (ventWarn) {
+        hudHazardEl.textContent = "HAZARD: VENT WARNING";
+        hudHazardEl.classList.add("warn");
+      } else {
+        hudHazardEl.textContent = "HAZARD: CLEAR";
+      }
+    }
+
+    const heatPct = Math.round(state.playerHeat * 100);
+    if (hudHeatFillEl) hudHeatFillEl.style.width = `${heatPct}%`;
+    if (hudPlayerStatusEl) {
+      hudPlayerStatusEl.textContent = heatPct >= 75 ? "CRITICAL" : heatPct >= 35 ? "HOT" : "OK";
     }
   }
 
@@ -951,6 +1014,9 @@
       state.fps = Math.round(state.frameCount / state.fpsTimer);
       state.frameCount = 0;
       state.fpsTimer = 0;
+    }
+
+    if (state.mode === GAME_STATES.PLAYING) {
       updateHud();
     }
   }

@@ -78,6 +78,10 @@ A 2D browser game built with HTML5 Canvas, CSS, and vanilla JavaScript.
 - Beam-vs-obstacle ray obstruction against corridor walls inside `traceLightBeam`.
 - Verified player–enemy, player–hazard (vents & slag orbs), and prism stalk push-out collisions.
 
+### Phase 16: HUD
+- Top bar displays **Level**, **Objective**, **Target Status** (`locked/total`), **Timer**, and **FPS**.
+- Bottom telemetry bar (visible during gameplay/pause) displays live **Prism Angles**, color-coded **Hazard Warnings** (`CLEAR`, `VENT WARNING`, `VENT ERUPTING`, `SENTRY ALERT`, `MISALIGNED`), and **Player Suit Heat Status** bar.
+
 ### Controls
 - **Mouse / Pointer**: Aim the periscope reticle during gameplay.
 - **Enter**: Start from the main menu.

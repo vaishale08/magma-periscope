@@ -14,10 +14,21 @@
       </canvas>
 
       <div class="hud-bar" aria-live="polite">
-        <span class="hud-item">STATE: <strong id="hud-state">TITLE</strong></span>
         <span class="hud-item">LEVEL: <strong id="hud-level">1 - Magma Trench</strong></span>
-        <span class="hud-item">DEPTH: <strong id="hud-depth">0m</strong></span>
+        <span class="hud-item">OBJ: <strong id="hud-objective">Align beam to target</strong></span>
+        <span class="hud-item">TARGETS: <strong id="hud-targets">0/1</strong></span>
+        <span class="hud-item">TIME: <strong id="hud-timer">--</strong></span>
         <span class="hud-item">FPS: <strong id="hud-fps">0</strong></span>
+      </div>
+
+      <div id="hud-telemetry" class="hud-telemetry hidden" aria-live="polite">
+        <span class="hud-item">PRISMS: <strong id="hud-prisms">P1 36°</strong></span>
+        <span class="hud-item hazard-badge" id="hud-hazard">HAZARD: CLEAR</span>
+        <span class="hud-item">
+          SUIT HEAT:
+          <span class="heat-track"><span id="hud-heat-fill" class="heat-fill"></span></span>
+          <strong id="hud-player-status">OK</strong>
+        </span>
       </div>
 
       <!-- Main Menu Overlay -->
